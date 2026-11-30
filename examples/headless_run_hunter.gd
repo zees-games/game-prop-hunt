@@ -1,6 +1,8 @@
 extends "headless_run_base.gd"
 ## The hunter's weapon checks of the headless run suite; headless_run.gd extends this.
 
+const PhWeaponWarm := preload("../game/ph_weapon_warm.gd")
+
 
 ## The drawn rig must show the gun the server fired: given the whole pack, each slot held whatever
 ## was given last; the default loadout put the SMG and shotgun in one slot; the HUD said nothing
@@ -156,11 +158,31 @@ func _hunter_weapons_rest(client: Node, world: PhGame, hud: Node, counter: GSAmm
 	world._set_side(&"local", PhGame.PROPS)
 	hud.call("_process", 0.0)
 	_check(not counter.visible, "a prop has no counter")
+	_check_weapon_warm(client)
 
 	remove_child(client)
 	client.free()
 	await get_tree().process_frame
 	_finished()
+
+
+## The client warms the hunter guns' views when it builds its camera; headless the warm does not start and
+## leaves no spare behind. The list is the defaults and the choices once each, and every model is built once.
+func _check_weapon_warm(client: Node) -> void:
+	var eye := client.get("camera") as Camera3D
+	_check(eye != null and eye.find_child("WeaponViewWarm", true, false) == null
+		and not PhWeaponWarm.setup(null, eye, null, PhConfig.new()), "headless the weapon-view warm leaves no spare under the camera")
+	var ids := PhWeaponWarm.from_config(PhConfig.new())
+	var unique := {}
+	for id: StringName in ids:
+		unique[id] = true
+	_check(not ids.is_empty() and unique.size() == ids.size() and ids.has(&"hatchet") and ids.has(&"shotgun"),
+		"the warmed weapons are the hunter defaults and choices, each once", str(ids))
+	var arts := ZeeWeaponViewWarm.arts_for(ids + ids)
+	var models := {}
+	for art: ZeeWeaponArt in arts:
+		models[art.model_path] = true
+	_check(not arts.is_empty() and models.size() == arts.size(), "and each distinct model is built once", str(arts.size()))
 
 
 ## The HUD's weapon sprite: every mapped weapon has one, the style cvar hides it, it sits above the plate.

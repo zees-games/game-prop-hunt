@@ -179,8 +179,7 @@ func _start_offline() -> void:
 	GSLog.result(CHANNEL, "chat, offline", chat.attach(null))
 
 
-## A solo stand-in's name: the server's list, through gs-bot's pick, so solo and a server
-## name them alike.
+## A solo stand-in's name: the server's list through gs-bot's pick, so solo and a server agree.
 static func _bot_name(index: int) -> String:
 	var taken: Array = []
 	for i in range(index):
@@ -666,6 +665,7 @@ func _build_camera() -> void:
 		game.view_rules.changed.connect(_on_view_rules_changed)
 	third_person = game.view_rules.resolve(third_person)
 	_place_camera()
+	preload("ph_weapon_warm.gd").setup(gate, camera, view_model, game.config) # the hunter guns, warmed under the cover once
 
 
 ## Hangs the camera where the view wants it: at the eyes, or on an arm behind a prop as far
