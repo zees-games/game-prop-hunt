@@ -107,24 +107,9 @@ func _read_directory(root: String) -> int:
 ## unchanged (GSMapDocCache, keyed by the file's stamp and the limits in force): every catalogue load used to parse
 ## every map again.
 static func _load_doc(path: String, file: String) -> Variant:
+	var parse := func(text: String, origin: String) -> GSResult: return PhMapDoc.parse_json(text, origin)
 	var salt := "%s|%s" % [PhMapDoc.KIND, PhMapDoc.describe_limits()]
-	var stamp := GSMapDocCache.stamp(path)
-	var out: Variant = GSMapDocCache.lookup(path, salt, stamp)
-	if out == null:
-		var text := FileAccess.get_file_as_string(path)
-		if text.is_empty():
-			out = "empty or unreadable"
-		else:
-			var parsed := PhMapDoc.parse_json(text, file)
-			if parsed.ok:
-				out = parsed.value
-			else:
-				out = parsed.error.message
-				GSLog.warn(CHANNEL, "a map was refused", {
-					"file": file, "why": parsed.error.message, "detail": parsed.error.detail,
-				})
-		GSMapDocCache.store(path, salt, out, stamp)
-	return (out as Dictionary).duplicate(true) if out is Dictionary else out
+	return GSMapDocCache.load_doc(path, file, salt, parse, CHANNEL, "a map was refused")
 
 
 func _add(doc: Dictionary, origin: String) -> bool:
