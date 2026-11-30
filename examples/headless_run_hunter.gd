@@ -1,7 +1,6 @@
 extends "headless_run_base.gd"
 ## The hunter's weapon checks of the headless run suite; headless_run.gd extends this.
 
-const PhWeaponWarm := preload("../game/ph_weapon_warm.gd")
 
 
 ## The drawn rig must show the gun the server fired: given the whole pack, each slot held whatever
@@ -171,8 +170,8 @@ func _hunter_weapons_rest(client: Node, world: PhGame, hud: Node, counter: GSAmm
 func _check_weapon_warm(client: Node) -> void:
 	var eye := client.get("camera") as Camera3D
 	_check(eye != null and eye.find_child("WeaponViewWarm", true, false) == null
-		and not PhWeaponWarm.setup(null, eye, null, PhConfig.new()), "headless the weapon-view warm leaves no spare under the camera")
-	var ids := PhWeaponWarm.from_config(PhConfig.new())
+		and not ZeeWeaponViewWarm.start_for(null, eye, PhConfig.new().hunter_weapon_ids()), "headless the weapon-view warm leaves no spare under the camera")
+	var ids := PhConfig.new().hunter_weapon_ids()
 	var unique := {}
 	for id: StringName in ids:
 		unique[id] = true

@@ -760,4 +760,3 @@ game/ph_spectate.gd
 game/ph_touch.gd
 game/ph_weapon_icons.gd
 game/ph_weapon_layer.gd
-game/ph_weapon_warm.gd

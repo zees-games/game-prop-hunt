@@ -665,7 +665,7 @@ func _build_camera() -> void:
 		game.view_rules.changed.connect(_on_view_rules_changed)
 	third_person = game.view_rules.resolve(third_person)
 	_place_camera()
-	preload("ph_weapon_warm.gd").setup(gate, camera, view_model, game.config) # the hunter guns, warmed under the cover once
+	var _warming := ZeeWeaponViewWarm.start_for(gate, camera, game.config.hunter_weapon_ids(), view_model) # hunter guns, warmed under the cover once
 
 
 ## Hangs the camera where the view wants it: at the eyes, or on an arm behind a prop as far
