@@ -3,10 +3,9 @@ extends "ph_bots_survey.gd"
 ## The hunters' doubt: what they weigh in view (the map's pieces, native or in script, and the still props), the layer between the survey and the stand-ins' drive.
 
 
-## The walk over the map's own pieces in gs-sim ([code]GSSimPropDoubt[/code], one call per
-## doubt instead of a dictionary, transform and size read per piece) when the library has it; off,
-## or with no library, the script walks them. The same pieces in the same order either way
-## ([code]headless_native_doubt[/code]).
+## The walk over the map's own pieces in gs-sim ([code]GSSimPropDoubt[/code], one call per doubt instead of a dictionary,
+## transform and size read per piece) when the library has it; off, or with no library, the script walks them. The same
+## pieces in the same order either way ([code]headless_native_doubt[/code]).
 static var native_doubt: bool = true
 ## Walks the pieces in script beside every native scan and reports any difference (a check: slow).
 static var doubt_verify: bool = OS.get_environment("PH_DOUBT_VERIFY") == "1"

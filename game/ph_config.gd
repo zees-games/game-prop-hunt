@@ -305,8 +305,6 @@ func cli_prefix() -> String:
 	return "--ph-"
 
 
-## How many hunters a round with [param players] in it has. [param per] is a map's own
-## players per hunter (0: the server's); the server's least and most hunters hold either way.
 ## Every weapon a hunter may carry ([member hunter_weapons] and [member hunter_choices]), each once:
 ## what the client warms under the loading cover (ZeeWeaponViewWarm.start_for).
 func hunter_weapon_ids() -> Array[StringName]:

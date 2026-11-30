@@ -1,10 +1,8 @@
 extends CanvasLayer
 
 ## The phone's controls: gs-mobile's stick, drag-look and buttons over the HUD, driving the client's own [GSFpsTouchSampler].
-## The buttons are the side's: a hunter's fire, reload and aim, a prop's swap, lock and taunt, and jump for both
-## ([method touch_layout]). Which set shows follows the side ([method show_for]); the client turns a press into what the
-## key would have done. Auto-fire is the server's (`sv_autofire`, off here): a hunter pays in health for every piece of
-## real furniture shot, so the crosshair only ever calls a living prop's hull an enemy ([method crosshair_kind]).
+## The buttons are the side's ([method touch_layout], shown by [method show_for]; the sets: docs/comment-notes.md). Auto-fire
+## is the server's (`sv_autofire`, off here); the crosshair only ever calls a living prop's hull an enemy ([method crosshair_kind]).
 
 # No CHANNEL: buttons that emit signals; what they cause is logged where it happens.
 
@@ -186,10 +184,9 @@ func _crosshair() -> int:
 	return crosshair_kind(cam.global_position, -cam.global_basis.z, hulls, cam.get_world_3d().direct_space_state, mask)
 
 
-## What the crosshair is on, from [param hulls] ({feet, height, radius, friend}, living players but the local one): the
-## nearest hull the ray passes through. ENEMY for a living prop's (the only thing worth a shot), FRIEND for a fellow
-## hunter, NONE when nothing is, a wall is in front or the prop is out of [constant MAX_RANGE]. Real furniture is never
-## a target: a hunter pays health for it.
+## What the crosshair is on, from [param hulls] ({feet, height, radius, friend}, living players but the local one): the nearest
+## hull the ray passes through. ENEMY for a living prop's, FRIEND for a fellow hunter, NONE when nothing is, a wall is in front
+## or the prop is out of [constant MAX_RANGE]. Real furniture is never a target: a hunter pays health for it.
 static func crosshair_kind(eye: Vector3, forward: Vector3, hulls: Array, space: PhysicsDirectSpaceState3D, mask: int) -> int:
 	var best_t := INF
 	var best: Dictionary = {}

@@ -5,13 +5,9 @@ const PhGame := preload("../game/ph_game.gd")
 const PhSeek := preload("../game/ph_bots_seek.gd")
 const PhPlayer := preload("../game/ph_player.gd")
 
-## The seeking hunters' senses in one gs-sim call a tick ([code]GSSimHunterSeek[/code],
-## [member PhSeek.native_seek], cvar `ph_native_seek`) play exactly as the script's: two seeded servers of the same round in
-## lockstep, one asking in script and one native, each in its own physics world, must match to the
-## bit every tick (hunters' places, aims, doubt, tests and searches; props' places and lives).
-## Then a native round with [member PhSeek.seek_verify] on asks the script beside every answer and
-## must count no difference. With no library the native half is skipped;
-## [code]GS_SIM_REQUIRE_NATIVE=1[/code] (CI) fails instead.
+## The seeking hunters' senses in one gs-sim call a tick ([code]GSSimHunterSeek[/code], [member PhSeek.native_seek], cvar
+## `ph_native_seek`) play exactly as the script's, to the bit every tick (how: docs/comment-notes.md). With no library
+## the native half is skipped; [code]GS_SIM_REQUIRE_NATIVE=1[/code] (CI) fails instead.
 
 ## Maps played when `maps/` is linked in; the practice house alone otherwise (CI clones this repository alone).
 const MAPS := ["ph_practice", "ph_house", "ph_school"]

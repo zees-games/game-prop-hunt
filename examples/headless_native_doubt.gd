@@ -5,9 +5,8 @@ const PhConfig := preload("../game/ph_config.gd")
 const PhGame := preload("../game/ph_game.gd")
 
 ## A hunter's doubt walk over the map's own pieces in gs-sim ([code]GSSimPropDoubt[/code], [member PhBots.native_doubt]) keeps exactly the pieces
-## the script keeps, in the same order: seeded pieces, eyes, forwards and fields of view against [method PhBots.doubt_script_kept], then real maps
-## as a server builds them, with pieces broken and restored through the bots' own table. With no library the native half is skipped;
-## [code]GS_SIM_REQUIRE_NATIVE=1[/code] (CI) fails instead. Line of sight, the cleared list and oddness stay the script's and are not asked here.
+## the script keeps, in the same order (what is compared: docs/comment-notes.md). With no library the native half is skipped;
+## [code]GS_SIM_REQUIRE_NATIVE=1[/code] (CI) fails instead.
 
 ## Maps checked when `maps/` is linked in; the practice house alone otherwise (CI clones this repository alone).
 const MAPS := ["ph_practice", "ph_house", "ph_school", "ph_office", "ph_woods"]
