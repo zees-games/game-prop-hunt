@@ -6,7 +6,7 @@ const PhSeek := preload("../game/ph_bots_seek.gd")
 const PhPlayer := preload("../game/ph_player.gd")
 
 ## The seeking hunters' senses in one gs-sim call a tick ([code]GSSimHunterSeek[/code],
-## [member PhSeek.seek_mode]) play exactly as the script's: two seeded servers of the same round in
+## [member PhSeek.native_seek], cvar `ph_native_seek`) play exactly as the script's: two seeded servers of the same round in
 ## lockstep, one asking in script and one native, each in its own physics world, must match to the
 ## bit every tick (hunters' places, aims, doubt, tests and searches; props' places and lives).
 ## Then a native round with [member PhSeek.seek_verify] on asks the script beside every answer and
@@ -20,6 +20,8 @@ const TICK_RATE := 32
 ## Seek ticks played after the hide phase, per map.
 const SEEK_TICKS := 640
 const CHECKS_PER_MAP := 6
+## Checks in the cvar section ([method _check_cvar]).
+const CVAR_CHECKS := 5
 
 var _entered := 0
 var _finished := 0
@@ -36,13 +38,18 @@ func _run() -> void:
 	var maps: Array = MAPS if DirAccess.dir_exists_absolute(ProjectSettings.globalize_path("res://maps")) else ["ph_practice"]
 
 	_entered += 1
+	print("ph_native_seek: a runtime fallback cvar through gs-game's GSGameNativeCvars")
+	_check_cvar()
+	_finished += 1
+
+	_entered += 1
 	print("the hunters' senses are native by default, and the library has them")
-	_check(PhSeek.seek_mode == "native", "PhBots.seek_mode is native without the game turning it on")
+	_check(PhSeek.native_seek, "PhSeek.native_seek is on without the game turning it on")
 	if not GSSim.has(&"seek") or not GSSim.has(&"sight"):
 		print("  gs-sim's seek module is not loaded: the native half is skipped")
 		_check(OS.get_environment("GS_SIM_REQUIRE_NATIVE") != "1", "the library is loaded (GS_SIM_REQUIRE_NATIVE=1)")
 		_finished += 1
-		_report_sections(_entered, _finished, 1, 2)
+		_report_sections(_entered, _finished, 2, 2 + CVAR_CHECKS)
 		return
 	_check(true, "the library has the seek batch")
 	_finished += 1
@@ -53,9 +60,29 @@ func _run() -> void:
 		await _on_map(id)
 		_finished += 1
 
-	PhSeek.seek_mode = "native"
+	PhSeek.native_seek = true
 	PhSeek.seek_verify = false
-	_report_sections(_entered, _finished, 1 + maps.size(), 2 + CHECKS_PER_MAP * maps.size())
+	_report_sections(_entered, _finished, 2 + maps.size(), 2 + CVAR_CHECKS + CHECKS_PER_MAP * maps.size())
+
+
+## The game's one native switch is a gs-game native cvar: declared as a row, bound by
+## [code]GSGameNativeCvars.register_one[/code], and setting it flips [member PhSeek.native_seek].
+func _check_cvar() -> void:
+	var rows: Array[Array] = PhSeek.NATIVE_SWITCHES
+	_check(rows.size() == 1 and str(rows[0][0]) == "ph_native_seek", "the game declares one switch, ph_native_seek")
+	var row: Array = rows[0]
+	var owner := load(str(row[1])) as Script
+	_check(owner != null and owner.get(StringName(str(row[2]))) is bool, "its row names a bool static that is there", str(row[1]))
+	var console := GSConsole.new()
+	add_child(console)
+	var cv := GSGameNativeCvars.register_one(Callable(console, "cvar"), row, GSConVar.FLAG_ARCHIVE)
+	_check(cv != null and cv.get_string() == "1", "GSGameNativeCvars binds it, starting on")
+	var _r := console.set_cvar("ph_native_seek", "0")
+	_check(not PhSeek.native_seek, "ph_native_seek 0 sends the senses to the script")
+	_r = console.set_cvar("ph_native_seek", "1")
+	_check(PhSeek.native_seek, "ph_native_seek 1 brings the native batch back")
+	PhSeek.native_seek = true
+	console.queue_free()
 
 
 func _make_game(id: String, tag: String) -> PhGame:
@@ -99,9 +126,9 @@ func _drop(game: PhGame) -> void:
 	view.free()
 
 
-## One tick of [param game] with the hunters asking [param mode]'s way.
+## One tick of [param game] with the hunters asking [param mode]'s way ("native" or "script").
 func _step(game: PhGame, mode: String) -> void:
-	PhSeek.seek_mode = mode
+	PhSeek.native_seek = mode == "native"
 	game.simulate(1.0 / TICK_RATE)
 
 

@@ -20,6 +20,12 @@ const ROSTER_INTERVAL := 2.0
 ## `examples/dedicated.tscn` points it elsewhere so a run does not append to the real store.
 static var punishments_file: String = ""
 
+const PhBotsSeek := preload("ph_bots_seek.gd")
+## gs-game's shared native-switch binder, loaded by path so older hosts without it still load the game.
+const NATIVE_CVARS := "res://addons/gs_game/runtime/gs_game_native_cvars.gd"
+## The gs_game API level that has [code]GSGameNativeCvars.register_one[/code].
+const NATIVE_CVARS_LEVEL := 64
+
 ## The `ph_bots` cvar, held so the tick does not look it up sixty times a second.
 var _bots: GSConVar = null
 
@@ -323,6 +329,7 @@ func _add_tunables(world: PhGame) -> void:
 	# [b]How the stand-ins aim and shoot is gs-bot's[/b]: `bot_difficulty` and every `bot_*`
 	# setting it bundles, the names every game in the family uses. On the game as metadata.
 	var _bot_cvars := GSBotSettings.of(world).bind_cvars(add_cvar, GSConVar.FLAG_NOTIFY, add_command)
+	_bind_native_switches()
 
 
 ## Older cvar names kept for shipped server configs and map files: alias -> PhConfig field.
@@ -333,6 +340,19 @@ const ALIASES := {
 	"ph_min_players": "minimum_players",
 	"sv_map_rotation_file": "map_rotation_file",
 }
+
+## This game's native switches ([member PhBotsSeek.NATIVE_SWITCHES]: `ph_native_seek`) as cvars, bound the way gs-game binds
+## its shared ones ([GSGameModule] already offers `bot_native`, `motor_native` and the rest): `GSGameNativeCvars.register_one`,
+## gs-game API 64. Looked up by path, so a host on an older gs-game still loads this module; the switch then stays on.
+func _bind_native_switches() -> void:
+	if GSAddonApi.build_level("gs_game") < NATIVE_CVARS_LEVEL:
+		return
+	var cvars := load(NATIVE_CVARS) as Script
+	if cvars == null:
+		return
+	for row: Array in PhBotsSeek.NATIVE_SWITCHES:
+		var _made: Variant = cvars.call(&"register_one", add_cvar, row, GSConVar.FLAG_ARCHIVE)  # perf-lint: allow dynamic_call once at load, by path for older hosts
+
 
 ## gs-workbench over the config; the F9 panel off a dedicated server, the HTTP page only with `workbench.enabled`.
 var workbench: GSGameWorkbench = null

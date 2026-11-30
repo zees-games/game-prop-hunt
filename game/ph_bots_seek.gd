@@ -6,10 +6,18 @@ extends "ph_bots_doubt.gd"
 ## script, rays and all. What a hunter does with them (chase, test, walk, look) stays in script.
 ## [code]headless_native_seek[/code] holds the two to the bit.
 
+const PhPaths := preload("ph_paths.gd")
 
-## "native": the seeking hunters' senses in one native call a tick when the library has it;
-## "script": each hunter asks on its own (also the fallback with no library).
-static var seek_mode: String = "native"
+## True (the default): the seeking hunters' senses in one native call a tick when the library has it;
+## false: each hunter asks on its own (also the fallback with no library). The cvar `ph_native_seek`
+## ([member NATIVE_SWITCHES], bound by the module through gs-game's `GSGameNativeCvars`), read each tick.
+static var native_seek: bool = true
+## This game's native switches, as gs-game's `GSGameNativeCvars.SWITCHES` rows
+## ([cvar, script path, static name, help]); the module binds each when the host has it.
+static var NATIVE_SWITCHES: Array[Array] = [
+	["ph_native_seek", PhPaths.rebase("res://game/ph_bots_seek.gd"), "native_seek",
+		"1: the seeking hunters' senses (who is a prop, places crossed off, doubt rows) are asked of gs-sim in one call a tick when its library is installed (the same answers to the bit); 0: in script. Without the library it is script either way"],
+]
 ## Runs the script's senses beside every native answer, acts on the script's and counts any
 ## difference (a check: slow). [code]PH_SEEK_VERIFY=1[/code].
 static var seek_verify: bool = OS.get_environment("PH_SEEK_VERIFY") == "1"
@@ -52,7 +60,7 @@ func forget(player_id: StringName) -> void:
 
 ## The native table, made on first ask; null in script mode or with no library.
 func _seek_native() -> RefCounted:
-	if seek_mode != "native":
+	if not native_seek:
 		return null
 	if _seek_table == null:
 		if not GSSim.has(&"seek") or not GSSim.has(&"sight"):
