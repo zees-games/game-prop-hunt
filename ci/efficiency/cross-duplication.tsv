@@ -9,7 +9,7 @@ game/net/ph_events.gd	202
 game/net/ph_net_bridge.gd	34
 game/net/ph_player_net.gd	40
 game/net/ph_toy_net.gd	32
-game/ph_audio.gd	96
+game/ph_audio.gd	35
 game/ph_avatars.gd	50
 game/ph_catalogue.gd	53
 game/ph_client.gd	31

@@ -98,14 +98,10 @@ game/net/ph_weapon_net.gd::read_settled::alloc	1
 game/net/ph_weapon_net.gd::read_settled::untyped_array	1
 game/ph_ambience.gd::cvar_types::alloc	1
 game/ph_ambience.gd::cvar_types::untyped_array	2
-game/ph_audio.gd::<members>::untyped_array	1
-game/ph_audio.gd::_flat::string_build	1
-game/ph_audio.gd::_taunt_stream::alloc	1
-game/ph_audio.gd::_taunt_stream::string_build	1
 game/ph_audio.gd::describe::untyped_array	1
 game/ph_audio.gd::ids::alloc	1
 game/ph_audio.gd::keep_walkers::untyped_array	1
-game/ph_audio.gd::on_map_doc::untyped_array	4
+game/ph_audio.gd::on_map_doc::untyped_array	2
 game/ph_audio.gd::sound_catalogue::alloc	6
 game/ph_audio.gd::sound_recipes::alloc	1
 game/ph_audio.gd::sound_recipes::untyped_array	1
@@ -350,8 +346,6 @@ game/ph_config.gd::describe::untyped_array	1
 game/ph_config.gd::movement_floats::alloc	1
 game/ph_config.gd::validate::string_build	5
 game/ph_debris.gd::burst::untyped_array	1
-game/ph_figure.gd::describe::untyped_array	1
-game/ph_figure.gd::hold::dynamic_call	1
 game/ph_flashlight.gd::starts_on::alloc	1
 game/ph_flashlight.gd::starts_on::untyped_array	2
 game/ph_game.gd::<members>::untyped_array	1
