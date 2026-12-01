@@ -8,6 +8,11 @@ const PhMaterials := preload("ph_materials.gd")
 
 const CHANNEL := "ph.map"
 
+## Props whose longest side is under this many metres cast no sun shadow (a disguise too, PhPlayer, so it is no tell), and the sun's cascades (gs-game
+## GSGameShadowRules; `cl_prop_shadow_min` / `cl_shadow_splits` override them, -1 keeps these, 0 the old way).
+const PROP_SHADOW_MIN := 1.0
+const SUN_SHADOW_SPLITS := 2
+
 ## Bumped whenever [member props] is rebuilt or a piece breaks or comes back: what a copy of
 ## the pieces (the bots' native doubt table) checks before it is trusted.
 var props_version: int = 0
@@ -20,6 +25,7 @@ var toys: GSPropBodyBox = null
 
 func _init() -> void:
 	log_channel = CHANNEL
+	GSGameShadowRules.set_game_defaults(PROP_SHADOW_MIN, SUN_SHADOW_SPLITS)
 
 
 func _box_material(mat: String, tint: Color) -> Material:
@@ -49,6 +55,12 @@ func _prop_live(index: int) -> bool:
 
 func _build_moving() -> void:
 	toys = _make_toys() as GSPropBodyBox
+
+
+## Small props lose their sun shadow.
+func _after_environment() -> void:
+	var _cut := GSGameShadowRules.trim_props(_drawn)
+	GSGameShadowRules.apply_splits(_sun)
 
 
 func _on_clear() -> void:

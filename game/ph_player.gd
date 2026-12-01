@@ -520,6 +520,8 @@ func _present_prop(shown: bool, at: Vector3) -> void:
 		prop_model = catalogue.instance(disguise.prop_id)
 		prop_model.top_level = true
 		add_child(prop_model)
+		# The map's own copies of a small prop cast no sun shadow (PhMap.PROP_SHADOW_MIN): nor does a disguise, or it is a tell.
+		var _cut := GSGameShadowRules.trim_props(prop_model)
 		_drawn_prop = disguise.prop_id
 
 	prop_model.visible = shown
