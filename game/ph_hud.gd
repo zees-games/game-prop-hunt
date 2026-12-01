@@ -1,4 +1,4 @@
-extends CanvasLayer
+extends GSGameHud
 
 const PhTouch := preload("ph_touch.gd")
 const PhGame := preload("ph_game.gd")
@@ -11,15 +11,15 @@ const ZeeIds := preload("res://addons/zee_weapons/content/zee_weapon_ids.gd")
 ## The blindfold is a black rect UNDER every widget; the server also holds a blindfolded hunter still ([PhController]) and fires their gun, so it relies on no honest client.
 ## Glance pieces are gs-ui's ([GSScoreStrip], [GSVitals], [GSKeyPrompt]); key hints are read from the bindings table, so a rebound key is never a hint that lies.
 
-const BLIND_FADE_SEC := 0.25
-const BLIND_COLOUR := Color(0.01, 0.01, 0.015)
-
 ## The blindfold is not quite black: a hunter should be able to tell it from a client that
 ## stopped drawing.
 const BLINDFOLD_COLOUR := Color(0.03, 0.025, 0.04)
 
 ## Seconds left at which the clock turns red.
 const LOW_CLOCK_SEC := 10.0
+
+## [method changed] slot for the blindfold's countdown.
+const BLINDFOLD_LINE := 0
 
 ## The map name's pale blue, which is also the glance pieces' highlight.
 const MAP_COLOUR := Color(0.80, 0.88, 0.98)
@@ -36,19 +36,8 @@ static func piece_theme() -> Theme:
 	return t
 
 
-## The Escape menu, whose theme this HUD follows (gs-menu's `follow_hud`): it sets the theme on the HUD's root now and at every change, and applies the player's HUD size.
-## Duck-typed and called by name, for a client shell older than gs-menu 7.
-var _menu: Object = null
-
-
-func follow_menu(menu: Object) -> void:
-	_menu = menu
-	_follow()
-
-
-func _follow() -> void:
-	if _root != null and _menu != null and _menu.has_method(&"follow_hud"):
-		_menu.call(&"follow_hud", _root, piece_theme())
+func _hud_theme() -> Theme:
+	return piece_theme()
 
 
 var game: PhGame = null
@@ -60,16 +49,9 @@ var key_fn: Callable = Callable()
 ## blindfold and a hunter's hints then name its key.
 var loadout_offered: bool = false
 
-## What a player who is out is looking at, and the keys that change it. Empty while playing.
-var watching_label: Label = null
-
-## An administrator's `blind`, over the world and under the HUD.
-var blind_overlay: ColorRect = null
-
 ## The hunters' blindfold while the props hide, under the HUD's widgets.
 var blindfold: ColorRect = null
 
-var _root: Control = null
 ## The clock, the props and hunters still up either side of it, and the caption and map
 ## name under it.
 var strip: GSScoreStrip = null
@@ -88,7 +70,6 @@ var weapons_fn: Callable = Callable()
 ## Four ticks round the crosshair for a hit the server confirmed. See [method confirm_hit].
 var hit_fx: GSHitFeedback = null
 var hit_marker: GSHitMarker = null
-var _shout: Label = null
 var _hints: Label = null
 var _as: Label = null
 var _lock: Label = null
@@ -103,7 +84,6 @@ var scope: ZeeScopeOverlay = null
 var aim_fraction: float = 0.0
 ## Whether the host's gs-ui has `GSCrosshair.opacity_for_aim` (API 5).
 var _fades: bool = GSAddonApi.build_level("gs_ui") >= 5
-var _shout_for: float = 0.0
 
 
 func bind(p_game: PhGame, p_player: PhPlayer) -> void:
@@ -115,13 +95,7 @@ func bind(p_game: PhGame, p_player: PhPlayer) -> void:
 
 
 func _build() -> void:
-	# A full-rect Control between the CanvasLayer and the labels: a CanvasLayer does not lay its
-	# children out, so anchors on a Label parented straight to one resolve against nothing.
-	_root = Control.new()
-	_root.name = "Screen"
-	_root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(_root)
+	_build_screen()
 
 	# Under everything, the blindfold included: the scope is the view, the HUD reads over it.
 	scope = ZeeScopeOverlay.new()
@@ -129,7 +103,7 @@ func _build() -> void:
 	_root.add_child(scope)
 
 	blindfold = _cover("Blindfold", BLINDFOLD_COLOUR)
-	blind_overlay = _cover("Blind", BLIND_COLOUR)
+	_build_blind()
 
 	_blindfold_label = _label(30)
 	_blindfold_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
@@ -155,7 +129,7 @@ func _build() -> void:
 
 	_build_status_labels()
 
-	_crosshair = _make_crosshair()
+	_crosshair = dot_crosshair(func() -> bool: return player != null and is_instance_valid(player) and player.is_alive())
 	_root.add_child(_crosshair)
 
 
@@ -293,53 +267,8 @@ func _build_status_labels() -> void:
 	watching_label.add_theme_color_override("font_color", Color(0.80, 0.90, 1.0))
 
 
-func _cover(cover_name: String, colour: Color) -> ColorRect:
-	var rect := ColorRect.new()
-	rect.name = cover_name
-	rect.color = colour
-	rect.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	rect.modulate.a = 0.0
-	rect.visible = false
-	_root.add_child(rect)
-	return rect
-
-
 func _bar(colour: Color) -> ColorRect:
-	var rect := ColorRect.new()
-	rect.color = colour
-	rect.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
-	rect.offset_left = 24.0
-	rect.offset_right = 224.0
-	rect.offset_top = -288.0
-	rect.offset_bottom = -280.0
-	rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	rect.visible = false
-	_root.add_child(rect)
-	return rect
-
-
-func _label(size: int) -> Label:
-	var label := Label.new()
-	label.add_theme_font_size_override("font_size", size)
-	label.add_theme_constant_override("outline_size", 6)
-	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_root.add_child(label)
-	return label
-
-
-func set_watching(text: String) -> void:
-	if watching_label != null:
-		watching_label.text = text
-
-
-## One line in the middle of the screen, for a few seconds.
-func shout(text: String, seconds: float = 3.5) -> void:
-	if _shout == null:
-		return
-
-	_shout.text = text
-	_shout_for = seconds
+	return _bar_at(colour, Control.PRESET_BOTTOM_LEFT, 24.0, -288.0, 224.0, -280.0)
 
 
 func _process(delta: float) -> void:
@@ -381,10 +310,7 @@ func _process(delta: float) -> void:
 	_draw_meter(side)
 	_crosshair.visible = side == PhGame.HUNTERS and player != null and player.is_alive() and not is_blindfolded()
 
-	if _shout_for > 0.0:
-		_shout_for -= delta
-		if _shout_for <= 0.0:
-			_shout.text = ""
+	tick_shout(delta)
 
 
 func _draw_vitals(side: int) -> void:
@@ -542,13 +468,9 @@ func present_blind(delta: float) -> void:
 	if blind_overlay == null:
 		return
 
-	var step := maxf(delta, 0.0) / BLIND_FADE_SEC
-	blind_overlay.modulate.a = move_toward(blind_overlay.modulate.a, 1.0 if is_blind() else 0.0, step)
-	blind_overlay.visible = blind_overlay.modulate.a > 0.0
-
+	super.present_blind(delta)
 	var folded := is_blindfolded()
-	blindfold.modulate.a = move_toward(blindfold.modulate.a, 1.0 if folded else 0.0, step)
-	blindfold.visible = blindfold.modulate.a > 0.0
+	fade(blindfold, folded, delta)
 
 	if _blindfold_label != null:
 		_blindfold_label.visible = folded
@@ -557,10 +479,12 @@ func present_blind(delta: float) -> void:
 			var left := game.seconds_left()
 			# The strip's own words, so the two clocks on a hunter's screen never disagree by
 			# the second one rounds down and the other up.
-			_blindfold_label.text = "Blindfolded while the props hide\n%s" % GSScoreStrip.clock_text(left)
-			# The hide is when a new loadout goes straight into the hands (PhGame.rearm_if_allowed).
-			if loadout_offered and not GSPlatform.has_touch():
-				_blindfold_label.text += "\n%s  Choose your loadout" % _key(&"gs_menu_loadout")
+			var offered := loadout_offered and not GSPlatform.has_touch()
+			if changed(BLINDFOLD_LINE, int(ceilf(maxf(left, 0.0))) * 2 + int(offered)):
+				_blindfold_label.text = "Blindfolded while the props hide\n%s" % GSScoreStrip.clock_text(left)
+				# The hide is when a new loadout goes straight into the hands (PhGame.rearm_if_allowed).
+				if offered:
+					_blindfold_label.text += "\n%s  Choose your loadout" % _key(&"gs_menu_loadout")
 
 
 ## The client's hands this frame: the scope follows their progressive fade-in and the crosshair gives way as it rises.
@@ -587,35 +511,6 @@ func crosshair_opacity(fraction: float) -> float:
 	# Through a Variant: named directly, an older gs-ui without it fails to compile this script.
 	var crosshair: Variant = GSCrosshair
 	return float((crosshair as Script).call(&"opacity_for_aim", fraction))
-
-
-## gs-ui's GSCrosshair as a plain dot (API 14; aim fade and scope stay on `modulate`), else the old square.
-func _make_crosshair() -> Control:
-	if GSAddonApi.build_level("gs_ui") >= 14:
-		var shape: Variant = GSCrosshair
-		var cross := (shape as GDScript).new() as Control
-		cross.name = "Crosshair"
-		cross.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		cross.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		cross.set(&"length", 0.0)
-		cross.set(&"base_gap", 0.0)
-		cross.set(&"dot_radius", 3.0)
-		cross.set(&"colour", Color(1.0, 1.0, 1.0, 0.75))
-		cross.set(&"outline", false)
-		cross.set(&"dynamic", false)
-		cross.set(&"alive_source", func() -> bool: return player != null and is_instance_valid(player) and player.is_alive())
-		return cross
-
-	var dot := ColorRect.new()
-	dot.name = "Crosshair"
-	dot.color = Color(1.0, 1.0, 1.0, 0.75)
-	dot.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
-	dot.offset_left = -3.0
-	dot.offset_top = -3.0
-	dot.offset_right = 3.0
-	dot.offset_bottom = 3.0
-	dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	return dot
 
 
 func is_blind() -> bool:

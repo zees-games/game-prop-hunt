@@ -16,7 +16,7 @@ game/ph_client.gd	31
 game/ph_game_rotation.gd	35
 game/ph_kill_pov_view.gd	51
 game/ph_killcam.gd	138
-game/ph_map_doc.gd	87
+game/ph_map_doc.gd	50
 game/ph_materials.gd	340
 game/ph_player.gd	49
 game/ph_props.gd	72
