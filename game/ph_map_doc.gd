@@ -169,6 +169,10 @@ static func _environment(source: Dictionary) -> Dictionary:
 		env["fog_start"] = maxf(float(g.get("fog_start", 0.0)), 0.0)
 		env["fog_end"] = maxf(float(g["fog_end"]), env["fog_start"] + 1.0)
 		env["fog_max"] = clampf(float(g.get("fog_max", 1.0)), 0.0, 1.0)
+	# The sun's shadow reach, only when the map names one (GSMapBoxWorld.sun_shadow_distance); else the
+	# ph_sun_shadow_distance cvar.
+	if given is Dictionary and (given as Dictionary).has("sun_shadow_distance"):
+		env["sun_shadow_distance"] = maxf(float((given as Dictionary)["sun_shadow_distance"]), 0.0)
 	return env
 
 
