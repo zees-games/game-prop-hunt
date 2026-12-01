@@ -306,10 +306,19 @@ func cli_prefix() -> String:
 
 
 ## Every weapon a hunter may carry ([member hunter_weapons] and [member hunter_choices]), each once:
-## what the client warms under the loading cover (ZeeWeaponViewWarm.start_for).
+## what the client warms (ZeeWeaponViewWarm.start_split: [method hunter_handed_ids] under the loading cover, the rest in play).
 func hunter_weapon_ids() -> Array[StringName]:
+	return _unique_ids(hunter_weapons + hunter_choices)
+
+
+## [member hunter_weapons] as ids, each once: the views that hold the loading cover.
+func hunter_handed_ids() -> Array[StringName]:
+	return _unique_ids(hunter_weapons)
+
+
+static func _unique_ids(ids: PackedStringArray) -> Array[StringName]:
 	var out: Array[StringName] = []  # perf-lint: allow alloc once per session (view warm)
-	for id: String in hunter_weapons + hunter_choices:  # perf-lint: allow alloc once per session
+	for id: String in ids:
 		var sid := StringName(id)  # perf-lint: allow alloc once per session
 		if not out.has(sid):
 			out.append(sid)
