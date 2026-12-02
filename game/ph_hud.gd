@@ -286,14 +286,15 @@ func _process(delta: float) -> void:
 	var caption := ""
 	match game.phase:
 		PhGame.Phase.HIDE:
-			caption = "Hunters released in"
+			caption = "until hunters are released"
 		PhGame.Phase.SEEK:
-			caption = "Props win in" if game.config.timeout_winner == PhGame.PROPS else "Time left"
+			caption = "until props win" if game.config.timeout_winner == PhGame.PROPS else "time left"
 		_:
 			caption = "waiting for players" if not game.sides_are_playable() else "between rounds"
 
 	# The caption under the clock rather than over it, as the strip draws every game's: it
-	# reads "Props win in · Maple Grove School".
+	# reads "until props win · Maple Grove School", a line that needs no value after it (the
+	# clock above is the value; "Props win in" on its own read as a time gone missing).
 	var running := game.phase != PhGame.Phase.IDLE
 	strip.show_clock(
 		GSScoreStrip.clock_text(left) if running else "", running and left <= LOW_CLOCK_SEC,
