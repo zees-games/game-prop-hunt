@@ -73,6 +73,9 @@ var hit_marker: GSHitMarker = null
 var _hints: Label = null
 var _as: Label = null
 var _lock: Label = null
+## What the vitals words were last built for (-1: hidden), so they are rebuilt on a change only.
+var _vitals_state: int = -1
+var _vitals_prop: StringName = &""
 var _meter_back: ColorRect = null
 var _meter_fill: ColorRect = null
 var _meter_label: Label = null
@@ -317,29 +320,48 @@ func _draw_vitals(side: int) -> void:
 	var shown := player != null and player.is_alive() and not player.watching and side != 0 \
 		and player.health != null
 	vitals.visible = shown
-	_as.text = ""
+
+	if not shown:
+		# cleared once, not rewritten every frame
+		if _vitals_state != -1:
+			_vitals_state = -1
+			_as.text = ""
+			_lock.text = ""
+			prompt.clear()
+		return
+
+	# The side's colour as the fill, which is what the disc said; a cross only on a body,
+	# because a chair's health is not a person's.
+	var disguised := player.is_disguised()
+	var colour := game.side_colour(side)
+	vitals.fill_colour = colour
+	vitals.show_cross = side == PhGame.HUNTERS or not disguised
+	vitals.show_vitals(player.health.health, player.health.max_health)
+
+	# The words change with the disguise, the lock and the reveal, not with the frame: built when one does.
+	var prop_id: StringName = player.disguise.prop_id if disguised else &""
+	var locked: bool = disguised and player.disguise.locked
+	var aside: bool = not disguised and player.set_aside != null
+	var state := side | (int(disguised) << 4) | (int(locked) << 5) | (int(aside) << 6) | (int(is_blind()) << 7)
+	if state == _vitals_state and prop_id == _vitals_prop:
+		return
+	_vitals_state = state
+	_vitals_prop = prop_id
+	_as.add_theme_color_override("font_color", colour.lightened(0.45))
 	_lock.text = ""
 	var words := ""
 
-	if shown:
-		# The side's colour as the fill, which is what the disc said; a cross only on a body,
-		# because a chair's health is not a person's.
-		vitals.fill_colour = game.side_colour(side)
-		vitals.show_cross = side == PhGame.HUNTERS or not player.is_disguised()
-		vitals.show_vitals(player.health.health, player.health.max_health)
-		_as.add_theme_color_override("font_color", game.side_colour(side).lightened(0.45))
-
-		if side != PhGame.PROPS:
-			_as.text = "HUNTER"
-		elif player.is_disguised():
-			_as.text = "You are: %s" % game.props_catalogue.title_of(player.disguise.prop_id)
-			_lock.text = "ROTATION LOCKED" if player.disguise.locked else "rotation free  (%s locks)" % _key(PhBindings.LOCK)
-		elif player.set_aside != null:
-			_as.text = "Showing yourself  (+points)"
-			_lock.text = "%s to hide again" % _key(PhBindings.REVEAL)
-		else:
-			_as.text = "PROP"
-			words = "Look at a prop and become it"
+	if side != PhGame.PROPS:
+		_as.text = "HUNTER"
+	elif disguised:
+		_as.text = "You are: %s" % game.props_catalogue.title_of(prop_id)
+		_lock.text = "ROTATION LOCKED" if locked else "rotation free  (%s locks)" % _key(PhBindings.LOCK)
+	elif aside:
+		_as.text = "Showing yourself  (+points)"
+		_lock.text = "%s to hide again" % _key(PhBindings.REVEAL)
+	else:
+		_as.text = "PROP"
+		words = "Look at a prop and become it"
 
 	if words == "" or is_blind():
 		prompt.clear()

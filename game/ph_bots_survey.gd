@@ -64,6 +64,9 @@ var annotations: GSNpcAiNavAnnotations = null
 var _job: PhNavAnnotator = null
 ## True once the annotations replaced the first survey's places.
 var _nav_places: bool = false
+## The sight ray's query, built on first use: every line of sight rewrites its ends.
+var _los_query: PhysicsRayQueryParameters3D = null
+var _los_space: PhysicsDirectSpaceState3D = null
 ## Slice budget of the annotator each tick (see slice_cost): fixed, so a seeded round replays the same.
 const SLICES_PER_TICK := 8
 var _survey_at: int = 0
@@ -365,7 +368,7 @@ func _start_annotator(map: Node3D, props: Array, usable: Array[int], _catalogue:
 	job.kin_radius = KIN_RADIUS
 	job.kin_full = KIN_FULL
 	job.los_fn = _los
-	var physics: Object = game.get("physics")
+	var physics: Object = game.get("physics")  # perf-lint: allow dynamic_call once per game
 	job.collision_mask = (int(physics.call("layer_mask", &"world")) | int(physics.call("layer_mask", &"prop"))) if physics != null else 1
 	var seeds := PackedVector3Array()
 	for side in ["props", "hunters"]:
@@ -458,7 +461,21 @@ func _adopt_annotations(job: PhNavAnnotator) -> void:
 
 
 func _los(a: Vector3, b: Vector3) -> bool:
-	return bool(game.call("_clear_between", a, b, true))
+	# the same ray as PhGame._clear_between(.., furniture = true), on one query object
+	if _los_query == null:
+		_los_prepare()
+	_los_query.from = a
+	_los_query.to = b
+	return _los_space.intersect_ray(_los_query).is_empty()
+
+
+func _los_prepare() -> void:
+	var physics: Object = game.get("physics")  # perf-lint: allow dynamic_call once per game
+	_los_space = (game as Node3D).get_world_3d().direct_space_state  # perf-lint: allow singleton_lookup once per game
+	_los_query = PhysicsRayQueryParameters3D.new()  # perf-lint: allow alloc once, the query is reused
+	var world_mask := int(physics.call("layer_mask", &"world")) if physics != null else 1  # perf-lint: allow dynamic_call once per game
+	var prop_mask := int(physics.call("layer_mask", &"prop")) if physics != null else 0  # perf-lint: allow dynamic_call once per game
+	_los_query.collision_mask = world_mask | prop_mask
 
 
 ## How plausible a place is for its disguise, 0..1: how many of its kind stand round it.
