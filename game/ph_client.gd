@@ -580,6 +580,7 @@ func _arm_locally(weapon_id: StringName = &"") -> void:
 	view_model = ZeeViewModel.new()
 	view_model.name = "ViewModel"
 	camera.add_child(view_model)
+	_attach_held_arms(camera)
 
 	weapons = ZeeWeaponRig.new()
 	weapons.name = "Weapons"
@@ -643,6 +644,8 @@ func _disarm_locally() -> void:
 	if view_model != null and is_instance_valid(view_model):
 		view_model.queue_free()
 		view_model = null
+
+	_drop_held_arms()
 
 
 func _build_camera() -> void:
@@ -1196,6 +1199,7 @@ func _process(delta: float) -> void:
 	if weapons != null:
 		var speed := Vector2(state.velocity.x, state.velocity.z).length()
 		weapons.drive_view(Vector2(state.yaw, state.pitch), speed, state.mode != GSFpsState.Mode.AIR, state.crouch_fraction > 0.5)
+		_present_held_arms(player.is_alive() and is_hunter() and not third_person and not is_spectating(), speed, delta)
 
 	_present_effects(delta)
 
@@ -1470,13 +1474,6 @@ static func present_frame(
 		var _pinged := body.present_beacon(delta, at, mine and first_person, period)
 
 	return shown
-
-
-static func drawn_position(body: PhPlayer, remote: bool) -> Vector3:
-	if remote or body.controller == null:
-		return body.global_position
-
-	return body.controller.render_state().position
 
 
 func _unhandled_input(event: InputEvent) -> void:

@@ -613,6 +613,11 @@ func _rig() -> ZeeWeaponRig:
 	return get_node_or_null(^"Weapons") as ZeeWeaponRig
 
 
+## What this person's own first-person arms wear: the body others see, in [param team_colour] on the top.
+func arms_look(team_colour: Color) -> GSHumanoidLook:
+	return GSPlayerFigure.side_look(_atlas(), team_colour)
+
+
 func _atlas() -> String:
 	var index := PhAvatars.skin_index(avatar)
 

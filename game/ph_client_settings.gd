@@ -17,6 +17,10 @@ var link: Node = null
 ## gs-menu's loadout menu, or null on a host whose gs-menu predates it (API 6).
 var loadout_menu: Object = null
 var _offline: bool = true
+## gs-player-char's held view arms (API 64), loaded by path so an older shell parses this file.
+const HELD_ARMS_LEVEL := 64
+const HELD_ARMS_SCRIPT := "res://addons/gs_player_char/nodes/gs_held_view_arms.gd"
+var _held_arms: Node3D = null
 const PhAudio := preload("ph_audio.gd")
 const PhBindings := preload("ph_bindings.gd")
 const PhDebris := preload("ph_debris.gd")
@@ -341,3 +345,35 @@ func _look_position(row: Dictionary) -> Variant:
 		if who != player and who.display_name == row["name"]:
 			return who.global_position + Vector3.UP * 1.5
 	return null
+
+
+static func drawn_position(body: PhPlayer, remote: bool) -> Vector3:
+	if remote or body.controller == null:
+		return body.global_position
+
+	return body.controller.render_state().position
+
+
+## The hunter's own body's arms hold the drawn gun (gs-player-char's GSHeldViewArms, API 64), in place of the
+## view model's placeholder arms. Loaded by path, so an older shell keeps the placeholder.
+func _attach_held_arms(camera: Camera3D) -> void:
+	if GSAddonApi.build_level("gs_player_char") < HELD_ARMS_LEVEL or not ResourceLoader.exists(HELD_ARMS_SCRIPT):
+		return
+	_held_arms = (load(HELD_ARMS_SCRIPT) as GDScript).new()
+	_held_arms.name = "HeldArms"
+	add_child(_held_arms)
+	_held_arms.call(&"attach", camera, view_model, player.arms_look(game.side_colour(game.team_of(player.player_id))), PhPlayer.BODY_HEIGHT)
+
+
+## Draws the held arms while [param show] (a living hunter in first person).
+func _present_held_arms(show: bool, speed: float, delta: float) -> void:
+	if _held_arms == null or not is_instance_valid(_held_arms):
+		return
+	_held_arms.call(&"present", show, speed, delta)  # perf-lint: allow dynamic_call gs-player-char 64 API, loaded by path for older shells
+
+
+
+func _drop_held_arms() -> void:
+	if _held_arms != null and is_instance_valid(_held_arms):
+		_held_arms.queue_free()
+	_held_arms = null
