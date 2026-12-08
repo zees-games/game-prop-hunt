@@ -1,6 +1,6 @@
 ![Prop Hunt banner](https://raw.githubusercontent.com/zees-games/game-prop-hunt/main/docs/banner.png)
 
-This is a game to demonstrate the capabilities of the [**GameSpice collection**](https://gamespice.net) built on-top of [Godot 4](https://godotengine.org/) and [**GameSpice**](https://gamespice.net). In this 3D game, most players are **props**: they hide by turning into a piece of furniture, a plant or a rock somewhere on the map and keeping still. The rest are **hunters**, who are blindfolded while the props hide and then have a few minutes to find them, with every wrong guess costing them health. This is inspired by the classic prop hunt game mode!
+A 3D multiplayer game for [Godot 4](https://godotengine.org/), built on [GameSpice](https://gamespice.net): most players are **props**: they hide by turning into a piece of furniture, a plant or a rock somewhere on the map and keeping still. The rest are **hunters**, who are blindfolded while the props hide and then have a few minutes to find them, with every wrong guess costing them health. This is inspired by the classic prop hunt game mode!
 
 **This project and the assets under it are COMPLETELY OPEN SOURCE**. You are free to use, modify, and distribute them under the terms of the MIT license. The only thing not open source is the back-end web infrastructure. So if you opt into using your own authentication backend instead of integrating with GameSpice, you will need to build and integrate your own back-end infrastructure.
 
@@ -25,6 +25,53 @@ Prop Hunt is one of Zee's Games, a collection of open source multiplayer games b
 <td><img src="https://raw.githubusercontent.com/zees-games/game-prop-hunt/main/docs/screenshots/map-overview.png" alt="A map from above: the whole school and its grounds."><br><sub>A map from above: the whole school and its grounds.</sub></td>
 </tr>
 </table>
+
+## Download / Getting started
+
+The easiest path will be the bundled build on the [Releases page](https://github.com/zees-games/game-prop-hunt/releases). A bundled build is coming with the next release; until the Releases page lists one, use the developer path below.
+
+1. Install [Godot 4.7](https://godotengine.org/download).
+2. Download the release zip from the Releases page and unzip it.
+3. Open the project in Godot and press play.
+
+### For developers: GameSpice bootstrap
+
+You need [Godot 4.7](https://godotengine.org/download). The game is built from many GameSpice addons, each in its own repository, so the easiest way to get everything is [gs-bootstrap](https://github.com/gamespice-platform/bootstrap). It clones every project and links the addons into each one:
+
+```bash
+git clone https://github.com/gamespice-platform/bootstrap.git
+cd gs-bootstrap
+./bootstrap.sh
+cd projects/mg-prop-hunt
+./game.sh
+```
+
+On Windows, run `bootstrap.ps1` instead and open the project in Godot.
+
+The maps come from the mg-prop-hunt-maps checkout, which bootstrap links into `maps/` for you. On a deployed server they come from the server instead: the game ships only its built-in practice map, and the server owner picks the maps pack (`gamemann/mg-prop-hunt-maps`, or their own) in gs-server-deploy's `cfg/content.yml`.
+
+`game.sh` does everything else:
+
+| Command | What it does |
+| --- | --- |
+| `./game.sh` | Play offline against bots (they hide when you hunt, and hunt when you hide) |
+| `./game.sh online` | Start a local server and the browser client, and print the link to open |
+| `./game.sh online down` | Stop them |
+| `./game.sh server` | Start a local dedicated server only |
+| `./game.sh test` | Check every script and run every test suite |
+| `./game.sh shot` | Save a screenshot to `screenshots/`. `tools/shot.sh` lists the views |
+| `./game.sh help` | All of the options |
+
+`online` and `server` use [gs-server-deploy](https://github.com/gamespice-platform/server-deploy), which bootstrap clones next to this one. Run its `./setup.sh` once first.
+
+## What works today
+
+| Feature | State |
+| --- | --- |
+| Props disguise as furniture, plants and rocks, hunters search blindfolded then free | works |
+| Offline play against bots and local dedicated server | works |
+| Maps from mg-prop-hunt-maps | partial |
+| Headless test suite (`./game.sh test`) | works |
 
 ## How it plays
 Each round starts with the **hide**. By default the props get 30 seconds to run off and pick a spot while the hunters stand at their spawn with a black screen (they can still see their HUD and menus, just not the map or anybody on it). Then the hunters are let go and have 5 minutes. Both times are settings (see below), and a map may ask for less.
@@ -63,35 +110,6 @@ The game has a small practice house built in. The separate [mg-prop-hunt-maps](h
 | **Tab** | Scoreboard (hold) |
 | **H** | Help: the goal, the rules and every key as you have it bound |
 | **Esc** | Menu: settings (every key above can be rebound), help, and leave |
-
-## Getting started
-You need [Godot 4.7](https://godotengine.org/download). The game is built from many GameSpice addons, each in its own repository, so the easiest way to get everything is [gs-bootstrap](https://github.com/gamespice-platform/bootstrap). It clones every project and links the addons into each one:
-
-```bash
-git clone https://github.com/gamespice-platform/bootstrap.git
-cd gs-bootstrap
-./bootstrap.sh
-cd projects/mg-prop-hunt
-./game.sh
-```
-
-On Windows, run `bootstrap.ps1` instead and open the project in Godot.
-
-The maps come from the mg-prop-hunt-maps checkout, which bootstrap links into `maps/` for you. On a deployed server they come from the server instead: the game ships only its built-in practice map, and the server owner picks the maps pack (`gamemann/mg-prop-hunt-maps`, or their own) in gs-server-deploy's `cfg/content.yml`.
-
-`game.sh` does everything else:
-
-| Command | What it does |
-| --- | --- |
-| `./game.sh` | Play offline against bots (they hide when you hunt, and hunt when you hide) |
-| `./game.sh online` | Start a local server and the browser client, and print the link to open |
-| `./game.sh online down` | Stop them |
-| `./game.sh server` | Start a local dedicated server only |
-| `./game.sh test` | Check every script and run every test suite |
-| `./game.sh shot` | Save a screenshot to `screenshots/`. `tools/shot.sh` lists the views |
-| `./game.sh help` | All of the options |
-
-`online` and `server` use [gs-server-deploy](https://github.com/gamespice-platform/server-deploy), which bootstrap clones next to this one. Run its `./setup.sh` once first.
 
 ## Running a server
 Settings are cvars. Set them in the server's config, on the command line, or live from the console. Most of them take effect from the next round.
@@ -202,6 +220,17 @@ The games below sit on the same GameSpice addons, which makes them the best plac
 
 Every game, its maps and its servers: [zeesgames.com](https://zeesgames.com).
 
+## Status
+
+Prop Hunt is still a big work in progress and in active development. A lot of it works (see above), but it is not ready for general release or use yet: expect rough edges, crashes and breaking changes. No dates are promised. The game and GameSpice already form a very large codebase (this repository alone has roughly 25k lines of GDScript, built on roughly 54 GameSpice addons, and there are many more games), and that size is a big part of why things take time to finish and polish.
+
+| Not ready yet |
+| --- |
+| Needs the GameSpice addons: the repository alone does not run, use [gs-bootstrap](https://github.com/gamespice-platform/bootstrap) to link them (without them Godot fails on press play) |
+| Maps are converted progressively and some are still rough |
+
+Report problems on the [issue tracker](https://github.com/zees-games/game-prop-hunt/issues).
+
 ## Credits
 
 | Asset | Author / source | License | Where |
@@ -227,16 +256,3 @@ If you made one of these assets and want it removed, open an issue.
 
 ## License
 MIT. See [LICENSE](LICENSE). The Kenney art is CC0, which is public domain.
-
-## Status: work in progress
-
-Prop Hunt is still a big work in progress and in active development. A lot of features work, but it is not ready for general release or use yet: expect rough edges, crashes and breaking changes. No dates are promised. The game and GameSpice already form a very large codebase (this repository alone has roughly 25k lines of GDScript, built on roughly 54 GameSpice addons, and there are many more games), and that size is a big part of why things take time to finish and polish.
-
-| Works today | Not ready yet |
-| --- | --- |
-| Props disguise as furniture, plants and rocks while blindfolded hunters search | Needs the GameSpice addons: the repository alone does not run, use [gs-bootstrap](https://github.com/gamespice-platform/bootstrap) to link them (without them Godot fails on press play) |
-| Offline play against bots and a local dedicated server (`./game.sh`, `./game.sh online`) | Maps are converted progressively and some are still rough |
-| Maps from mg-prop-hunt-maps |  |
-| A full headless test suite (`./game.sh test`) |  |
-
-Report problems on the [issue tracker](https://github.com/zees-games/game-prop-hunt/issues).
