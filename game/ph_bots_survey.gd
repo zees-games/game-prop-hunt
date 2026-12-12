@@ -177,20 +177,18 @@ func _bake(map: Node3D, doc: Dictionary, key: String) -> void:
 		# Never inside the frame that builds the scene: the sliced parse parents a host on the tree's root,
 		# and the root refuses a child while it is still setting up the main scene (add_child fails, the
 		# parse then reads a node that is not in the tree and an exported build crashes).
-		_start_background_bake.call_deferred(map, agent, still, failed, key)
-	else:
-		failed.call(nav.bake(map, agent, 0, still))
-	_survey_at = -1
-
-
-func _start_background_bake(map: Variant, agent: Dictionary, still: Array, failed: Callable, key: String) -> void:
-	# The map may have been freed or replaced between the request and this call.
-	if _baked != key or not is_instance_valid(map) or not (map as Node3D).is_inside_tree():
+		_survey_at = -1
+		await (game as Node).get_tree().process_frame
+		# The map may have been freed or replaced meanwhile.
+		if _baked != key or not is_instance_valid(map) or not map.is_inside_tree():
+			return
+		var started := nav.bake_in_background(map, agent, 0, still, failed)
+		# Parse failures never reach `done`; _bake_failed ignores a failure it already logged.
+		if not started.ok:
+			failed.call(started)
 		return
-	var started := nav.bake_in_background(map, agent, 0, still, failed)
-	# Parse failures never reach `done`; _bake_failed ignores a failure it already logged.
-	if not started.ok:
-		failed.call(started)
+	failed.call(nav.bake(map, agent, 0, still))
+	_survey_at = -1
 
 
 func _bake_failed(res: GSResult, key: String, map_id: String) -> void:
