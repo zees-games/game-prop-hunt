@@ -255,6 +255,7 @@ func _build_settings() -> void:
 		board = platform.board as GSMenuScoreboard
 		_dress_board()
 		_use_loadout_menu()
+		_wire_map_import()
 
 
 ## [param who]'s body goes down the way the server picked ([member PhPlayer.death]), from what this client draws of them.
@@ -377,3 +378,16 @@ func _drop_held_arms() -> void:
 	if _held_arms != null and is_instance_valid(_held_arms):
 		_held_arms.queue_free()
 	_held_arms = null
+
+
+## Maps from the player's own disk (gs-map's GSMapImport, API 52): a folder or .zip dropped on the window, and the
+## "Import a map" row in the settings menu's General page.
+var map_import: GSMapImport = null
+
+
+func _wire_map_import() -> void:
+	if map_import != null:
+		return
+	map_import = GSMapImport.install(self)
+	if settings != null and settings.menu != null:
+		GSMapImport.add_menu_row(settings.menu, map_import)

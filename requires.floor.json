@@ -2,6 +2,7 @@
   "format": 1,
   "addons": {
     "gs_game": 68,
+    "gs_map": 52,
     "gs_mobile": 1,
     "gs_player_char": 53,
     "gs_player_controller": 27,
