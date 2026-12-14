@@ -18,6 +18,9 @@ var hud: PhHud = null
 var board: GSMenuScoreboard = null
 var chat: GSGameChatClient = null
 var settings: PhSettings = null
+
+## gs-map's import of a dropped map (see PhClient._build_map_import).
+var map_import: GSMapImport = null
 var view_model: ZeeViewModel = null
 var net: GSNetManager = null
 ## Records every frame and replays the round's last moment ([PhKillcam]); then the reveal.

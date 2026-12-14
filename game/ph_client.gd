@@ -7,6 +7,7 @@ const PhNetCommand := preload("net/ph_net_command.gd")
 const PhPlayerNet := preload("net/ph_player_net.gd")
 
 const PhConfig := preload("ph_config.gd")
+const PhMapImport := preload("ph_map_import.gd")
 const PhPaths := preload("ph_paths.gd")
 const PhProjectileView := preload("ph_projectile_view.gd")
 
@@ -112,6 +113,7 @@ func _ready() -> void:
 	_build_chat()
 	_build_audio()
 	_build_settings()
+	map_import = PhMapImport.build(self, game, chat, settings.menu if settings != null else null)
 	_build_killcam()
 	_build_break_rules()
 	_build_break_fx()
@@ -1724,5 +1726,3 @@ func describe() -> Dictionary:
 func _toy_sound(id: StringName, at: Vector3, strength: float) -> void:
 	if audio != null:
 		var _played := audio.on_toy(id, at, strength)
-
-
