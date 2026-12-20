@@ -1071,7 +1071,7 @@ func _test_the_client() -> void:
 	_check(vitals.colour(&"plate") == themed.palette().hud_plate and hints.get_theme_color(&"font_color") == themed.palette().hud_text
 		and strip.colour(&"highlight") == accent,
 		"a theme picked in the menu reaches the pieces and the HUD's lines at once, the accent kept")
-	_t = themed.settings.set_value(&"ui_theme", &"midnight")
+	_t = themed.settings.set_value(&"ui_theme", &"console")
 
 	me.health.health = me.health.max_health * 0.2
 	hud.call("_process", 0.0)
