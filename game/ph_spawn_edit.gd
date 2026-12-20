@@ -20,7 +20,7 @@ static func team_of_side(side: String) -> String:
 
 
 ## A fresh map for [param game], over the game's spawn model (made on the first call, kept across map changes).
-static func new_map(game: Node) -> Node3D:
+static func make_map(game: Node) -> Node3D:
 	if game.spawn_model == null:
 		game.spawn_model = make_model(game)
 	# The game's own const, not a preload here: the map script preloads this one.

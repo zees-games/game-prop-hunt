@@ -325,7 +325,7 @@ func _build_props() -> void:
 
 
 func _build_map() -> void:
-	map = PhSpawnEdit.new_map(self)
+	map = PhSpawnEdit.make_map(self)
 	map.name = "Map"
 	map.physics = physics
 	map.catalogue = props_catalogue
