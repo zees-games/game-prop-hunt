@@ -1,6 +1,7 @@
 extends "ph_module_vote.gd"
 
 const PhAmbience := preload("ph_ambience.gd")
+const PhSpawnEdit := preload("ph_spawn_edit.gd")
 ## The workbench kind of the ambience cvar set (saved to cfg/.../ambience/server.yml).
 const AMBIENT_KIND := "ambience"
 const PhAvatars := preload("ph_avatars.gd")
@@ -393,7 +394,7 @@ func _bind_config(world: PhGame) -> void:
 	var ambient_set := GSGameWorkbench.cvar_set(console, PhAmbience.cvar_types(), AMBIENT_KIND)
 	if ambient_set != null:
 		workbench.add_set(ambient_set, "Ambience (ph_ambient*)")
-	add_child(workbench)
+	PhSpawnEdit.wire(world, workbench, self, false)
 	var started := workbench.start(world.ensure_runtime())
 	# Off until the owner sets sv_workbench_remote 1; then flagged admins edit from a client.
 	if started.ok and net != null:

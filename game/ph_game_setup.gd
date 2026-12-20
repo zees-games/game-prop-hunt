@@ -16,10 +16,14 @@ var effects: GSFxManager = null
 var hunter_history: Dictionary = {}
 const HUNTERS := 2
 var map: PhMap = null
+
+## The F9 spawn edits over [member map] (gs-game), kept across map changes.
+var spawn_model: GSGameMapEditSpawns = null
 ## The map this round is played on.
 var map_doc: Dictionary = {}
 var match_node: GSMatch = null
 const PhMap := preload("ph_map.gd")
+const PhSpawnEdit := preload("ph_spawn_edit.gd")
 const PhPaths := preload("ph_paths.gd")
 const PhPlayer := preload("ph_player.gd")
 const PhProgress := preload("ph_progress.gd")

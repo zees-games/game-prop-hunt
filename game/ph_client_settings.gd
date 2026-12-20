@@ -22,6 +22,7 @@ const HELD_ARMS_LEVEL := 64
 const HELD_ARMS_SCRIPT := "res://addons/gs_player_char/nodes/gs_held_view_arms.gd"
 var _held_arms: Node3D = null
 const PhAudio := preload("ph_audio.gd")
+const PhSpawnEdit := preload("ph_spawn_edit.gd")
 const PhBindings := preload("ph_bindings.gd")
 const PhDebris := preload("ph_debris.gd")
 const PhTouch := preload("ph_touch.gd")
@@ -197,7 +198,7 @@ func _add_noblock_and_workbench() -> void:
 	if game.flashlight_binder != null:
 		for set: GSProfileSet in game.flashlight_binder.profile_sets():
 			wb.add_set(set, "Flashlight")
-	add_child(wb)
+	PhSpawnEdit.wire(game, wb, self, true)
 	var started := wb.start()
 	GSLog.result(CHANNEL, "the workbench", started)
 	if started.ok and wb.api != null:

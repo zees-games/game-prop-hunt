@@ -1,6 +1,7 @@
 extends GSMapBoxWorld
 
 const PhMaterials := preload("ph_materials.gd")
+const PhSpawnEdit := preload("ph_spawn_edit.gd")
 
 ## A prop-hunt map: gs-map's [GSMapBoxWorld] (the boxes, furniture, lamps and sky, the same collision on every
 ## machine) with this game's materials, toys, and props that break and come back each round.
@@ -21,6 +22,18 @@ var props_version: int = 0
 ## tyres, balls, pins), simulated where [member authoritative], posed from snapshots elsewhere,
 ## under the game's `sv_toys*` [member toy_rules]. Set by the game before it builds.
 var toys: GSPropBodyBox = null
+
+## The F9 spawn edits (gs-game), set by the game; null keeps the map document's own spawns.
+var spawn_model: GSGameMapEditSpawns = null
+
+
+## Where seat [param seat] of [param side] starts: the map's own spawns, with a saved F9 edit over them.
+func spawn(side: String, seat: int) -> Array[Variant]:
+	if spawn_model != null:
+		var edited := spawn_model.seat(PhSpawnEdit.team_of_side(side), seat, String(id()))
+		if not edited.is_empty():
+			return edited
+	return super.spawn(side, seat)
 
 
 func _init() -> void:

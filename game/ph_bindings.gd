@@ -63,4 +63,5 @@ static func make() -> GSMenuBindings:
 	# B is a hunter's loadout (gs-menu's `gs_menu_loadout`), where the host has it (API 6).
 	if GSAddonApi.build_level("gs_menu") >= 6 and keys.has_method(&"add_loadout"):
 		var _l: Variant = keys.call(&"add_loadout", "Hunters")
+	GSGameMapEditMode.add_binding(keys)
 	return keys

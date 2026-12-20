@@ -907,7 +907,7 @@ func _start_remote_workbench() -> void:
 	if game.flashlight_binder != null:
 		for set: GSProfileSet in game.flashlight_binder.profile_sets():
 			wb.add_set(set, "Flashlight")
-	add_child(wb)
+	PhSpawnEdit.wire(game, wb, self, true)
 	var started := wb.start(game.ensure_runtime())
 	GSLog.result(CHANNEL, "the remote workbench", started)
 	if not started.ok:
