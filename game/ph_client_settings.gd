@@ -177,10 +177,7 @@ func decorate_loadout_choice(_slot_id: String, choice: Dictionary) -> Dictionary
 
 ## No GSServer console offline: the bot rows and a restart run on the match itself.
 func _setup_solo_handlers(wb: GSGameWorkbench) -> void:
-	wb.solo_handlers = GSGameAdminActions.roster_bot_handlers(game, PhNetBridge.FIRST_BOT_SESSION, func(i: int) -> String: return GSBotNames.pick([], i, PhGame.BOT_NAMES))
-	wb.restart_round_fn = func(_args: Variant) -> GSResult:
-		game.start()
-		return GSResult.success("round restarted")
+	GSGameAdminActions.solo_wiring(wb, game, PhNetBridge.FIRST_BOT_SESSION, func(i: int) -> String: return GSBotNames.pick([], i, PhGame.BOT_NAMES))
 
 
 ## gs-team's block rules followed from the server, or, solo, the F9 tuning panel over this process's own config.
