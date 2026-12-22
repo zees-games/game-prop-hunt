@@ -10,6 +10,8 @@ const PhCatalogue := preload("ph_catalogue.gd")
 const DROP_TAKES := "a Prop Hunt map (.json of kind prophunt_map, or a .zip or folder of them)"
 ## `--ph-<key> <value>` is a config option on the command line, never a dropped path.
 const DROP_CONFIG_PREFIX := "--ph-"
+## The gs-map API level that has GSMapImport (requires.floor.json holds the same number).
+const NEEDS_LEVEL := 52
 
 
 ## Teaches [param importer] (a [GSMapImport]) this game's map documents: a .json of kind prophunt_map, a folder or a .zip of
@@ -74,6 +76,9 @@ static func say(line: String, chat: Object) -> void:
 ## Installs gs-map's GSMapImport on [param owner] (the client): a drop on the window or the executable, `--map-path=`, and an
 ## "Import a map" row in the settings [param menu]. Solo only; no converted (BSP) maps in this game.
 static func build(owner: Node, game: Object, chat: Object, menu: Object) -> GSMapImport:
+	if GSAddonApi.build_level("gs_map") < NEEDS_LEVEL:
+		GSLog.warn("ph_map_import", "dropped maps are off: this build's gs-map is older than API %d" % NEEDS_LEVEL)
+		return null
 	var importer := GSMapImport.install(owner, false)
 	wire(game.catalogue, importer, func() -> bool: return game.authoritative)
 	importer.said.connect(func(line: String) -> void: say(line, chat))
