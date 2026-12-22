@@ -12,7 +12,7 @@ const PhNetLink := preload("../game/net/ph_net_link.gd")
 ## The only suite where [PhModule] loads, [GSGameModule]'s order runs, a cvar is typed at a console and a round is played by the stand-ins the module seats itself (`headless_run` and `headless_net` cannot reach these).
 
 const SECTIONS := 14
-const CHECKS := 120
+const CHECKS := 121
 
 const SERVER_DIR := "user://ph_dedicated"
 var PORT := PHTestPorts.free_port(2)
@@ -179,6 +179,8 @@ func _test_the_module_loads() -> void:
 	_check(loaded.ok, "the module loads into the server", loaded.error.message if not loaded.ok else "")
 
 	var module := _module()
+	_check(game != null and game.match_node.round_ended.get_connections().any(func(c: Dictionary) -> bool: return (c["callable"] as Callable).get_method() == &"_report_round_points"),
+		"a round's end reports the players' app points")
 	_check(game != null and game.progress != null and game.progress.durable_key_fn.is_valid(),
 		"progress is filed under gs-game's stable stats key")
 	_check(module != null and module.get("net") != null and module.get("bridge") != null,
@@ -193,15 +195,16 @@ func _test_the_module_loads() -> void:
 	_finished()
 
 
-## The family cvar `stats_report` is registered, off, and turning it on makes the tracker report.
+## The family cvar `stats_report` is registered, on, and turning it on makes the tracker report.
 func _test_stats_report() -> void:
 	var cv: GSConVar = server.console.find_cvar("stats_report")
 	var progress = game.progress if game != null else null
-	_check(cv != null and cv.get_string() == "0", "stats_report is registered and off by default")
+	_check(cv != null and cv.get_string() == "1", "stats_report is registered and on by default")
 	_check(progress != null and progress.stats != null and not progress.stats.report_to_backbone,
 		"and the tracker does not report at boot")
 	if cv == null or progress == null:
 		return
+	var _zero := cv.set_value("0")
 	var _on := cv.set_value("1")
 	_check(not progress.stats.report_to_backbone, "on with no backbone client stays off, not a crash")
 

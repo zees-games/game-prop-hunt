@@ -35,7 +35,7 @@ cvars:
   ph_bots: "1"
   bot_quota: "3"
   # 1 files the players' stats with the backbone using the server's own ticket; 0 keeps them here.
-  stats_report: "0"
+  stats_report: "1"
   # Hunters choose a primary and a secondary on B. An owner restricts them in their
   # cfg/content.yml (docs/design.md "A hunter's loadout and aiming"), for example shotguns only:
   #   mp_loadout_allow: "primary=shotgun"
