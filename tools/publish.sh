@@ -12,4 +12,5 @@ FAM="$(cd "$HERE/.." && pwd)"
 export GS_FAMILY_DIR="$FAM"
 exec "$FAM/gs-cloud/tools/publish_pack.sh" publish --source "$HERE" --id game-prop-hunt \
     --host-addons "${GS_HOST_LOCK:-$FAM/gs-server-deploy/addons.lock}" --exclude-dir maps --exclude-dir art-src --exclude-dir reports --exclude-dir screenshots \
+    --exclude-dir assets/low-poly-guns --exclude-dir assets/ammo --exclude-dir assets/arms --exclude-dir assets/melee --exclude-dir assets/attachments \
     --lock "$HERE/content.lock.json" "$@"

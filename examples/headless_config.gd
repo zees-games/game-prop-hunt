@@ -13,7 +13,7 @@ const _SUBJECT := preload("res://examples/killcam_subject.gd")
 const ROOT_ARG := "--cfgroot="
 var ROOT := _root()
 const GAME := "mg-prop-hunt"
-const CHECKS := 49
+const CHECKS := 51
 const SECTIONS := 7
 
 var _entered := 0
@@ -32,6 +32,25 @@ func _root() -> String:
 	return "user://ph_cfgtest_%d" % OS.get_process_id()
 
 
+## A build without its own copy of zee's guns (the published pack) draws them from the zee pack's newest mount that holds them.
+func _art_root() -> void:
+	var paths := preload("../game/ph_paths.gd")
+	var pck := ROOT.path_join("zee.pck")
+	DirAccess.make_dir_recursive_absolute(ROOT)
+	var packer := PCKPacker.new()
+	packer.pck_start(pck)
+	# What ResourceLoader.exists looks for beside an imported model; 0.1.90 is a mount without the guns.
+	for version: String in ["0.1.9", "0.1.78"]:
+		packer.add_file_from_buffer("res://zee_mounts/%s/%s.import" % [version, paths.ZEE_PROBE], "[remap]\n".to_utf8_buffer())
+	packer.add_file_from_buffer("res://zee_mounts/0.1.90/pack.json", "{}".to_utf8_buffer())
+	packer.flush()
+	ProjectSettings.load_resource_pack(pck, false)
+	var found: String = paths.art_root_in("res://nowhere", "res://zee_mounts")
+	_check(found == "res://zee_mounts/0.1.78", "a pack without zee's guns takes them from the newest mount that has them (%s)" % found)
+	_check(paths.art_root_in("res://nowhere", "res://no_mounts") == "res://nowhere", "with no such mount the root stays the game's own")
+	DirAccess.remove_absolute(pck)
+
+
 func _run() -> void:
 	if OS.get_cmdline_user_args().has("--probe"):
 		_probe()
@@ -41,6 +60,7 @@ func _run() -> void:
 	var config := PhConfig.new()
 	var binder := PhConfig.make_binder(config)
 	binder.strict = true
+	_art_root()
 	_check(binder.load_layers().ok, "defaults load")
 	_check(binder.diff().is_empty(), "no diff at the code defaults")
 	var keys := PackedStringArray()

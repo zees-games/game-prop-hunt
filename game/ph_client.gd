@@ -78,7 +78,7 @@ func _ready() -> void:
 	platform.scoreboard_action = PhBindings.SCOREBOARD
 	add_child(platform)
 	gate = platform.gate
-	ZeeModelCache.set_asset_root(PhPaths.root())
+	ZeeModelCache.set_asset_root(PhPaths.art_root())
 
 	var config := PhConfig.new()
 	var binder := PhConfig.make_binder(config, config_file)
