@@ -1,17 +1,27 @@
 extends RefCounted
 
 ## What a player looks like, as a gs-user-avatar document: the schema, the stock avatar, and which skin a document asks for.
-## One slot, because every Blocky Character shares geometry and UVs: the six people [PhFigure] draws are six atlases on one mesh, and the side is a torso tint the game decides.
-## Data only, so a dedicated server validates without the art; [constant SKINS] and `PhFigure.ATLASES` are the same list in the same order (`headless_run` checks).
+## One slot, because every Blocky Character shares geometry and UVs: the eighteen people [PhFigure] draws are eighteen atlases on one mesh, and the side is a torso tint the game decides.
+## Data only, so a dedicated server validates without the art; [constant SKINS] and [member skin_atlases] are the same list in the same order.
 
 const SCHEMA_ID := &"ph_people"
 
 const SLOT_SKIN := &"skin"
 
-## The skins, in [code]PhFigure.ATLASES[/code] order. The letter is the kit's own.
+## All eighteen of the kit's people, so every site skin is drawn as itself. The letter is the kit's own.
+## The first [constant STOCK_COUNT] are [code]PhFigure.ATLASES[/code], in order.
 const SKINS: Array[StringName] = [
 	&"skin_a", &"skin_b", &"skin_c", &"skin_e", &"skin_f", &"skin_k",
+	&"skin_d", &"skin_g", &"skin_h", &"skin_i", &"skin_j", &"skin_l",
+	&"skin_m", &"skin_n", &"skin_o", &"skin_p", &"skin_q", &"skin_r",
 ]
+
+## How many of [constant SKINS] a player with no avatar of their own is drawn from.
+const STOCK_COUNT := 6
+
+## The atlas of each of [constant SKINS], in the same order, built once: the kit names the file by the same letter.
+static var skin_atlases := PackedStringArray(SKINS.map(func(skin: StringName) -> String:
+	return "res://assets/kenney/characters/Textures/texture-%s.png" % String(skin).trim_prefix("skin_")))
 
 
 ## Built once per game; it is content, not state.
@@ -49,7 +59,7 @@ static func stock_avatar(player_id: StringName) -> GSAvatar:
 
 
 static func stock_index(player_id: StringName) -> int:
-	return int(hash(String(player_id)) & 0x7fffffff) % SKINS.size()
+	return int(hash(String(player_id)) & 0x7fffffff) % STOCK_COUNT
 
 
 ## Which of [constant SKINS] a document asks for, or -1 for none this game has.
@@ -61,7 +71,7 @@ static func skin_index(avatar: GSAvatar) -> int:
 	return SKINS.find(avatar.part_in(SLOT_SKIN))
 
 
-## A member's site avatar as one of this game's six people: their top's skin, when this game ships it (`GSPlatformIdentity.avatar_translate_fn`).
+## A member's site avatar as one of the kit's people: their top's skin (`GSPlatformIdentity.avatar_translate_fn`).
 ## Null for a skin not drawn or a document not the site's, so the member is their stock person.
 static func from_site(foreign: GSAvatar) -> GSAvatar:
 	var top := _site_skin(foreign, &"top")

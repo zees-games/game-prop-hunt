@@ -621,10 +621,10 @@ func arms_look(team_colour: Color) -> GSHumanoidLook:
 func _atlas() -> String:
 	var index := PhAvatars.skin_index(avatar)
 
-	if index < 0 or index >= PhFigure.ATLASES.size():
+	if index < 0:
 		index = PhAvatars.stock_index(player_id)
 
-	return str(PhFigure.ATLASES[index])
+	return PhAvatars.skin_atlases[index]
 
 
 func describe() -> Dictionary:

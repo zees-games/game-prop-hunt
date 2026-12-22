@@ -4,6 +4,8 @@ extends GSGameCheckSuite
 ## Run: godot --headless --path . res://examples/headless_config.tscn
 
 const PhConfig := preload("../game/ph_config.gd")
+const PhAvatars := preload("../game/ph_avatars.gd")
+const PhFigure := preload("../game/ph_figure.gd")
 const PhGame := preload("../game/ph_game.gd")
 const PhEvents := preload("../game/net/ph_events.gd")
 const PhKillcam := preload("../game/ph_killcam.gd")
@@ -13,7 +15,7 @@ const _SUBJECT := preload("res://examples/killcam_subject.gd")
 const ROOT_ARG := "--cfgroot="
 var ROOT := _root()
 const GAME := "mg-prop-hunt"
-const CHECKS := 51
+const CHECKS := 52
 const SECTIONS := 7
 
 var _entered := 0
@@ -51,6 +53,24 @@ func _art_root() -> void:
 	DirAccess.remove_absolute(pck)
 
 
+## Every site skin (all eighteen) becomes a document the server accepts and is drawn by its own atlas; anything else is refused.
+func _every_site_skin_is_worn() -> void:
+	var wrong := PackedStringArray()
+	for letter in "abcdefghijklmnopqr":
+		var site := GSAvatar.make(&"builtin")
+		site.set_part(&"top", StringName("top.skin-" + letter))
+		var ours := PhAvatars.from_site(site)
+		var index := PhAvatars.skin_index(ours)
+		if index < 0 or not PhAvatars.schema().validate(ours).ok or GSHumanoidLook.from_letter(PhAvatars.skin_atlases[index]) == null \
+				or not PhAvatars.skin_atlases[index].ends_with("texture-%s.png" % letter):
+			wrong.append(letter)
+	var unknown := GSAvatar.make(&"builtin")
+	unknown.set_part(&"top", &"top.skin-z")
+	var stock := PhAvatars.skin_atlases.slice(0, PhAvatars.STOCK_COUNT)
+	_check(wrong.is_empty() and PhAvatars.from_site(unknown) == null
+		and stock == PackedStringArray(PhFigure.ATLASES), "every site skin a member can own is worn as itself", ", ".join(wrong))
+
+
 func _run() -> void:
 	if OS.get_cmdline_user_args().has("--probe"):
 		_probe()
@@ -62,6 +82,7 @@ func _run() -> void:
 	binder.strict = true
 	_art_root()
 	_check(binder.load_layers().ok, "defaults load")
+	_every_site_skin_is_worn()
 	_check(binder.diff().is_empty(), "no diff at the code defaults")
 	var keys := PackedStringArray()
 	for e: Dictionary in binder.schema():
