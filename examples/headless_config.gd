@@ -15,7 +15,7 @@ const _SUBJECT := preload("res://examples/killcam_subject.gd")
 const ROOT_ARG := "--cfgroot="
 var ROOT := _root()
 const GAME := "mg-prop-hunt"
-const CHECKS := 52
+const CHECKS := 53
 const SECTIONS := 7
 
 var _entered := 0
@@ -51,6 +51,13 @@ func _art_root() -> void:
 	_check(found == "res://zee_mounts/0.1.78", "a pack without zee's guns takes them from the newest mount that has them (%s)" % found)
 	_check(paths.art_root_in("res://nowhere", "res://no_mounts") == "res://nowhere", "with no such mount the root stays the game's own")
 	DirAccess.remove_absolute(pck)
+	var early: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://web_early_groups.json"))
+	var pool: Array[StringName] = PhConfig.new().hunter_weapon_ids()
+	var want := pool.map(func(id: StringName) -> String: return "zee-" + String(id))
+	var held: Array = early["zee_weapons"] if early is Dictionary else []
+	want.sort()
+	held.sort()
+	_check(held == want, "web_early_groups.json names the guns of every weapon this game hands out, no more: %s" % str(want))
 
 
 ## Every site skin (all eighteen) becomes a document the server accepts and is drawn by its own atlas; anything else is refused.
