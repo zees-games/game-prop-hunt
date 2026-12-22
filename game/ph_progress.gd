@@ -67,6 +67,22 @@ static func schema() -> GSStatsSchema:
 	return out
 
 
+## The site boards over these numbers. Each holds a person's best visit; bots and people with no durable key are on none.
+const BOARD_ROWS := [
+	{"key": "ph.rounds_won", "stat": ROUNDS_WON, "name": "Most rounds won", "description": "Rounds won in one visit.", "unit": "rounds"},
+	{"key": "ph.props_found", "stat": PROPS_FOUND, "name": "Sharpest hunter", "description": "Props found in one visit.", "unit": "props"},
+	{"key": "ph.best_round_found", "stat": BEST_ROUND_FOUND, "name": "Best hunt", "description": "Most props found in a single round.", "unit": "props"},
+	{"key": "ph.survived", "stat": SURVIVED, "name": "Part of the furniture", "description": "Rounds survived hidden, in one visit.", "unit": "rounds"},
+]
+# By path: a gs-stats from before boards has no such file.
+const BOARDS_SCRIPT := "res://addons/gs_stats/runtime/gs_stats_boards.gd"
+
+
+## For gs-leaderboard's export_site_defs; null without the addons.
+static func boards() -> Variant:
+	return load(BOARDS_SCRIPT).definitions(BOARD_ROWS) if ResourceLoader.exists(BOARDS_SCRIPT) else null
+
+
 ## What a player can earn, as rules over [method schema]'s numbers.
 ## Every stat read here must be one [method schema] declares and this file records, or the achievement never unlocks and nothing errors; the suite checks both ways.
 static func catalogue() -> GSAchievementCatalogue:
@@ -129,6 +145,10 @@ func _label() -> String:
 
 func _make_schema() -> GSStatsSchema:
 	return schema()
+
+
+func _board_rows() -> Variant:
+	return BOARD_ROWS
 
 
 func _make_catalogue() -> Object:
