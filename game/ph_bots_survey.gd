@@ -4,6 +4,7 @@ extends RefCounted
 
 const PhPlayer := preload("ph_player.gd")
 const PhNavAnnotator := preload("ph_nav_annotator.gd")
+const PhStandIns := preload("ph_stand_ins.gd")
 
 ## The stand-ins: props that hide as something that belongs where they stand, and hunters that search
 ## the rooms and test what looks wrong, on gs-bot's settings and hiding helpers. The map is surveyed
@@ -50,6 +51,7 @@ var nav: GSBotNav = GSBotNav.new()
 
 ## `[{at, exposure, prop, kind, yaw, kin}]` for the map built, or empty.
 var spots: Array[Dictionary] = []
+var _stand_ins: PhStandIns = null
 
 ## Survey places as the hunters' search sees them (`[{at, exposure}]`).
 var _places: Array[Dictionary] = []
@@ -114,6 +116,13 @@ func dt() -> float:
 	return 1.0 / float(maxi(int(game.get("tick_rate")), 1))
 
 
+## gs-sim's answers for these stand-ins (ph_stand_ins.gd), made on first ask.
+func stand_ins() -> PhStandIns:
+	if _stand_ins == null:
+		_stand_ins = PhStandIns.new(self, KIN_FULL)
+	return _stand_ins
+
+
 ## A new round: every bot forgets what it was doing.
 func reset() -> void:
 	_state.clear()
@@ -159,6 +168,7 @@ func _bake(map: Node3D, doc: Dictionary, key: String) -> void:
 	_job = null
 	annotations = null
 	spots.clear()
+	stand_ins().spots_changed()
 	_places.clear()
 	_nav_places = false
 	_ahead_stage = 0
@@ -242,13 +252,19 @@ func _prepare_ahead_step(map: Node3D) -> void:
 		_ahead_usable = _usable_furniture(props, game.get("props_catalogue"), game.get("rules"))
 		_ahead_sides = _sides_beside(props, _ahead_usable)
 	elif _ahead_stage == 1:
-		_ahead_kin.resize(props.size())
-		for i in range(props.size()):
-			_ahead_kin[i] = _kin_count(props, props[i]["id"], (props[i]["transform"] as Transform3D).origin, KIN_RADIUS)
+		_ahead_kin = stand_ins().kin(props, KIN_RADIUS)
+		if _ahead_kin.size() != props.size():
+			_ahead_kin.resize(props.size())
+			for i in range(props.size()):
+				_ahead_kin[i] = _kin_count(props, props[i]["id"], (props[i]["transform"] as Transform3D).origin, KIN_RADIUS)
 	else:
-		_ahead_near.resize(props.size())
+		_ahead_near = stand_ins().kin(props, 3.5)
+		if _ahead_near.size() != props.size():
+			_ahead_near.resize(props.size())
+			for i in range(props.size()):
+				_ahead_near[i] = _kin_count(props, props[i]["id"], (props[i]["transform"] as Transform3D).origin)
 		for i in range(props.size()):
-			_ahead_near[i] = _kin_count(props, props[i]["id"], (props[i]["transform"] as Transform3D).origin) - 1
+			_ahead_near[i] -= 1
 	_ahead_stage += 1
 
 
@@ -340,6 +356,7 @@ func _prepare() -> void:
 		watchers.append(nav.random_point(stream) + Vector3(0.0, PhPlayer.EYE_HEIGHT, 0.0))
 
 	_kin_near = _ahead_near
+	stand_ins().spots_changed()
 
 	var surveyed := GSBotHiding.survey(candidates, watchers, _los, GSBotHiding.REACH, 0.5)
 	for n in range(surveyed.size()):
@@ -455,6 +472,7 @@ func _adopt_annotations(job: PhNavAnnotator) -> void:
 		GSLog.debug(CHANNEL, "too few annotated places; the bots use the first survey", {"places": chosen.size()})
 		return
 	spots = chosen
+	stand_ins().spots_changed()
 	_nav_places = true
 	if float(config_of().get("bot_sweep")) <= 0.0:
 		# No sweeping: the hunters keep the first survey's places and only the props use the spots.

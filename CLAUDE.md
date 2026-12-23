@@ -31,6 +31,7 @@ game/
   ph_player.gd       one person: a body or a disguise, its hull, hitboxes, health, reveal, beacon
   ph_game.gd         the simulation: the draw, hide/seek, disguises, taunts, decoys, beacons
   ph_bots.gd         the stand-ins: hide as what belongs there, search, test what looks wrong
+  ph_bots_walk.gd    their walk, and ph_stand_ins.gd their watch and pick of a place: gs-sim's when installed, else the script beside it (`ph_native_walk`, `ph_native_hide`)
   ph_rules.gd        a GSMatchRules whose outcome is whatever PhGame decided
   ph_loadout.gd      a hunter's loadout as gs-loadout data (B)
   ph_projectiles.gd  grenades in flight and where they go off; ph_projectile_view.gd draws them

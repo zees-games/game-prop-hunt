@@ -15,6 +15,10 @@ static var native_seek: bool = true
 static var NATIVE_SWITCHES: Array[Array] = [
 	["ph_native_seek", PhPaths.rebase("res://game/ph_bots_seek.gd"), "native_seek",
 		"1: the seeking hunters' senses (who is a prop, places crossed off, doubt rows) are asked of gs-sim in one call a tick when its library is installed (the same answers to the bit); 0: in script. Without the library it is script either way"],
+	["ph_native_walk", PhPaths.rebase("res://game/ph_bots_walk.gd"), "native_walk",
+		"1: a stand-in's walk (path corners, sidestep, stuck clock) is asked of gs-sim when its library is installed; 0: in script"],
+	["ph_native_hide", PhPaths.rebase("res://game/ph_stand_ins.gd"), "native_hide",
+		"1: a prop stand-in's watch for hunters and its pool of hiding places are asked of gs-sim when its library is installed; 0: in script"],
 ]
 ## Runs the script's senses beside every native answer, acts on the script's and counts any
 ## difference (a check: slow). [code]PH_SEEK_VERIFY=1[/code].
@@ -28,6 +32,11 @@ const _CAREFUL := 1
 const _SENSE := 2
 const _OBSERVE := 4
 
+## Overriding one of these keeps the hunters' senses in script.
+const SEEK_HOOKS: PackedStringArray = ["_prey", "_doubt_rows", "_doubt_walk", "_los"]
+
+## False once a game's own script was found to override one of [constant SEEK_HOOKS].
+var _seek_stock: bool = true
 var _seek_table: RefCounted = null
 var _seek_ray: RefCounted = null
 var _seek_map: Object = null
@@ -58,9 +67,12 @@ func forget(player_id: StringName) -> void:
 
 ## The native table, made on first ask; null in script mode or with no library.
 func _seek_native() -> RefCounted:
-	if not native_seek:
+	if not native_seek or not _seek_stock:
 		return null
 	if _seek_table == null:
+		_seek_stock = stand_ins().stock(SEEK_HOOKS, "prop hunt hunter senses")
+		if not _seek_stock:
+			return null
 		if not GSSim.has(&"seek") or not GSSim.has(&"sight"):
 			return null
 		_seek_table = ClassDB.instantiate(GSSim.MODULES[&"seek"])

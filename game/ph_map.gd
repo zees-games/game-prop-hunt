@@ -2,6 +2,7 @@ extends GSMapBoxWorld
 
 const PhMaterials := preload("ph_materials.gd")
 const PhSpawnEdit := preload("ph_spawn_edit.gd")
+const PhPaths := preload("ph_paths.gd")
 
 ## A prop-hunt map: gs-map's [GSMapBoxWorld] (the boxes, furniture, lamps and sky, the same collision on every
 ## machine) with this game's materials, toys, and props that break and come back each round.
@@ -91,9 +92,20 @@ func nearest_on_prop(index: int, point: Vector3) -> Vector3:
 	return frame * local
 
 
+## Whether [method nearest_on_prop] is this file's, so gs-sim's [code]GSSimPropBoxes.near[/code] may stand for it.
+func _near_is_stock() -> bool:
+	return not GSNativeHooks.overridden(self, load(PhPaths.rebase("res://game/ph_map.gd")) as Script, ["nearest_on_prop"], "prop hunt props near")  # perf-lint: allow alloc a blast, not a tick
+
+
 ## Every unbroken prop whose box comes within [param radius] of [param point], nearest first.
 func props_near(point: Vector3, radius: float) -> Array[int]:
 	var found: Array[int] = []
+	var table := prop_table() if _near_is_stock() else null
+	if table != null:
+		for index: int in (table.call(&"near", point, radius) as PackedInt32Array):  # perf-lint: allow dynamic_call one native ask a blast
+			if _prop_live(index):
+				found.append(index)
+		return found
 	var distances := {}
 	for index in range(props.size()):
 		if bool(props[index]["broken"]):

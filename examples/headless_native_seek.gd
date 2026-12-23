@@ -52,11 +52,11 @@ func _run() -> void:
 	_report_sections(_entered, _finished, 2 + maps.size(), 2 + CVAR_CHECKS + CHECKS_PER_MAP * maps.size())
 
 
-## The game's one native switch is a gs-game native cvar: declared as a row, bound by
+## The game's first native switch is a gs-game native cvar: declared as a row, bound by
 ## [code]GSGameNativeCvars.register_one[/code], and setting it flips [member PhSeek.native_seek].
 func _check_cvar() -> void:
 	var rows: Array[Array] = PhSeek.NATIVE_SWITCHES
-	_check(rows.size() == 1 and str(rows[0][0]) == "ph_native_seek", "the game declares one switch, ph_native_seek")
+	_check(rows.size() == 3 and str(rows[0][0]) == "ph_native_seek", "the game declares its switches, ph_native_seek first")
 	var row: Array = rows[0]
 	var owner := load(str(row[1])) as Script
 	_check(owner != null and owner.get(StringName(str(row[2]))) is bool, "its row names a bool static that is there", str(row[1]))

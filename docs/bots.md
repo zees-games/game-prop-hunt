@@ -57,6 +57,10 @@ Medium on the next 24 seeds (`--first 24`): 10 of 24. At medium every prop is di
 
 The suite plays 96 rounds by default (twelve a map over eight maps, 13 minutes on dev02, 24 on the staging laptop; `-- --map ph_house` plays one map's rounds of the rotation) and holds medium to bands: each map on its own 25-65% for the props once it has twelve rounds, all disguised, fit at least 0.5, at most 3 s moving per prop-minute, **the props win 35-55% of rounds**, a find in at least half, furniture tests at most three times the prop tests, at most one hunter in five killed by decoys, the board's "props left" equal to the props alive after every death, and at most one hiding place in fifty cut off from the props' start (78 of 319 on the school were, until its north classrooms' boards stopped running across their doors). `--difficulty easy` wants the props winning at least half the rounds, `hard` at most two in five.
 
+## What runs in gs-sim
+
+With gs-sim installed, the hunter's scan (`ph_native_seek`), the walk along a path and its stuck test (`ph_native_walk`, `GSSimStandInLegs`), and a prop's watch for hunters and pick of a place (`ph_native_hide`, `GSSimStandIns`) are native. Each has the script beside it, used without the library, with the switch off, or when a subclass overrides one of the methods the native path replaces.
+
 ## Looking at it
 
 `tools/shot.sh --view=round --seconds=4 --ph-minimum-players=7 --ph-map-ids=ph_school --ph-hide-seconds=14` plays a round offline on its own clock (you a hunter, the stand-ins props), prints where every prop hid and as what, and saves the hunter's view; `--at=x,y,z --look=x,y,z` looks at a hiding place instead.
