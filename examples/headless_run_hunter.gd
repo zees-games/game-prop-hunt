@@ -233,5 +233,8 @@ func _check_board(client: Node, menu: GSMenu) -> void:
 	menu.handle_event(tab)
 
 	# The shared interactive board: right button, profile click on a player but not a bot, row menu.
-	var probe: Dictionary = await GSMenuScoreboardProbe.run(board, get_tree())
+	# By path: gs-menu v0.1.43 lacks the probe, and naming its class there breaks the whole script. Without it the check below fails.
+	var probe: Dictionary = {"why": "this gs-menu has no scoreboard probe"}
+	if ResourceLoader.exists("res://addons/gs_menu/ui/gs_menu_scoreboard_probe.gd"):
+		probe = await load("res://addons/gs_menu/ui/gs_menu_scoreboard_probe.gd").call(&"run", board, get_tree())
 	_check(bool(probe.get("ok", false)), "the board goes interactive, a click opens a player's profile and a right click gives a menu", str(probe))
