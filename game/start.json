@@ -1,8 +1,8 @@
 {
-    "id": "game-prop-hunt",
-    "name": "Prop Hunt",
-    "settings": "prophunt",
-    "bots": 5,
+	"id": "prop-hunt",
+	"name": "Prop Hunt",
+	"settings": "prophunt",
+	"bots": 5,
 	"server_scene": "res://scenes/ph_server.tscn",
 	"module": "res://game/ph_module.gd",
 	"max_players": 24
