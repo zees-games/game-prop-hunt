@@ -216,3 +216,22 @@ func _check_hunter_hints(hud: Node, drawn: ZeeWeaponRig) -> void:
 	hud.call("_process", 0.0)
 	_check(with_grenade.contains("1 2 3  Weapons   5  Grenade") and not hints.text.contains("Grenade"),
 		"and key 5 for a grenade while one is carried", with_grenade)
+
+
+## The score key holds the board up, and the shared board answers clicks, scrolls and Escape.
+func _check_board(client: Node, menu: GSMenu) -> void:
+	var snapshot: Dictionary = client.call("board_snapshot")
+	_check((snapshot["players"] as Array).size() >= 2, "the board lists the room")
+	var tab := InputEventKey.new()
+	tab.physical_keycode = KEY_TAB
+	tab.pressed = true
+	menu.handle_event(tab)
+	var board: GSMenuScoreboard = client.get("board")
+	_check(board != null and board.is_open() and board.rows().any(func(r: Dictionary) -> bool: return bool(r.get("you", false))),
+		"Tab holds the scoreboard up, with this player picked out")
+	tab.pressed = false
+	menu.handle_event(tab)
+
+	# The shared interactive board: right button, profile click on a player but not a bot, row menu.
+	var probe: Dictionary = await GSMenuScoreboardProbe.run(board, get_tree())
+	_check(bool(probe.get("ok", false)), "the board goes interactive, a click opens a player's profile and a right click gives a menu", str(probe))

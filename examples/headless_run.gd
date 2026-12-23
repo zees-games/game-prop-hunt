@@ -7,7 +7,7 @@ extends "headless_run_hunter.gd"
 
 const SECTIONS := 33
 
-const CHECKS := 215
+const CHECKS := 216
 
 
 func _ready() -> void:
@@ -1011,17 +1011,7 @@ func _test_the_client() -> void:
 	_check(menu != null and (menu as GSMenu).picker.is_open(), "the taunt picker opens")
 	if menu != null:
 		(menu as GSMenu).picker.close()
-	var snapshot: Dictionary = client.call("board_snapshot")
-	_check((snapshot["players"] as Array).size() >= 2, "the board lists the room")
-	var tab := InputEventKey.new()
-	tab.physical_keycode = KEY_TAB
-	tab.pressed = true
-	(menu as GSMenu).handle_event(tab)
-	var board: GSMenuScoreboard = client.get("board")
-	_check(board != null and board.is_open() and board.rows().any(func(r: Dictionary) -> bool: return bool(r.get("you", false))),
-		"Tab holds the scoreboard up, with this player picked out")
-	tab.pressed = false
-	(menu as GSMenu).handle_event(tab)
+	await _check_board(client, menu as GSMenu)
 
 		# A round started the way gs-match starts one, with this keyboard drawn to hunt. The round arms its hunters and THEN begins the hide,
 		# so the client dropping every gun at the start of a hide left a hunter seeking with a gun nobody could see.
