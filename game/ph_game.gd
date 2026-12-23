@@ -22,7 +22,7 @@ const PhFlashlight := preload("ph_flashlight.gd")
 const SERVICE := &"ph_game"
 
 ## Where a host that runs this game with no server (the client shell's Solo play) publishes
-## the map packs it mounted for it. See [method solo_map_dirs].
+## the map packs it mounted for it. See [GSGameMapPacks].
 const SOLO_SERVICE := &"gs_solo"
 
 ## Snapshots a second. What a hunter reads continuously is a prop moving across a room.
@@ -237,10 +237,8 @@ func _ready() -> void:
 		PhMapDoc.apply_limits(config)
 		catalogue = PhCatalogue.new()
 		var _loaded := catalogue.load_from(config.map_directory)
-		# Solo in the client shell: the map packs it mounted for this game, which a server
-		# would have named. See [method solo_map_dirs].
-		for root in solo_map_dirs("maps"):
-			var _added := catalogue.add_directory(root)
+		# With no server: the map packs on disk, and each one downloaded later.
+		GSGameMapPacks.follow(catalogue.add_directory, "maps", _maps_arrived)
 		# The Workshop's maps, solo only by the index's own session (an online session lists none).
 		catalogue.follow_content(GSContentIndex.shared(), PhCatalogue.accepted_map_kinds())
 		# A "Play map" link starts solo on its map; one the catalogue lacks falls through to the rotation.
@@ -255,23 +253,20 @@ func _ready() -> void:
 	GSLog.info(CHANNEL, "world ready", config.describe())
 
 
-## The `<pack>/<subdir>` map-pack directories mounted for a host running this game with no server (the client shell's Solo play).
-## Read the way the module reads its server's ([GSGameContent]); empty on a server, in a suite or from the repository.
-## Duck-typed, because a delivered game may not name a host's class.
-static func solo_map_dirs(subdir: String) -> PackedStringArray:
-	var host: Object = GSRegistry.get_service(SOLO_SERVICE)
-	if host == null or not host.has_method(&"map_dirs"):
-		return PackedStringArray()
-	return host.call(&"map_dirs", subdir)
-
-
 ## The map the client shell was asked to start solo on (`--solo-map`, a hotspot "Play map" link): its
-## `start_map`, or empty with no host, no such property or none asked. Duck-typed like [method solo_map_dirs].
+## `start_map`, or empty with no host, no such property or none asked. Duck-typed.
 static func solo_start_map() -> StringName:
 	var host: Object = GSRegistry.get_service(SOLO_SERVICE)
 	if host == null or not (&"start_map" in host):
 		return &""
 	return StringName(str(host.get(&"start_map")))
+
+
+## A map pack finished downloading: it joins the rotation, and is laid out if there was nothing to play.
+func _maps_arrived() -> void:
+	var _rotation := load_rotation()
+	if map_doc.is_empty():
+		_lay_out_map()
 
 
 func _exit_tree() -> void:

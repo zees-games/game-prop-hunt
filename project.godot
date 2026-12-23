@@ -45,4 +45,5 @@ renderer/rendering_method.mobile="gl_compatibility"
 
 [gamespice]
 
+maps/packs=PackedStringArray("gamemann/mg-prop-hunt-maps")
 perf_game_id="prop-hunt"
