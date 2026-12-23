@@ -10,6 +10,10 @@ The longer reasoning that used to sit above code in the files below, kept here w
 
 - The seeking hunters' senses in one gs-sim call a tick play exactly as the script's. Two seeded servers of the same round in lockstep, one asking in script and one native, each in its own physics world, must match to the bit every tick (hunters' places, aims, doubt, tests and searches; props' places and lives). Then a native round with [member PhSeek.seek_verify] on asks the script beside every answer and must count no difference.
 
+## `examples/headless_roster_turn.gd`
+
+- A tick with the player lists kept and the toys pushed natively plays exactly as one without. Two seeded servers of the same round in lockstep, each in its own physics world: one walks every player for every `players_on` and pushes toys in script, the other keeps the lists for the tick and hands the whole roster to gs-props' `push_all`. Bodies, disguises, points, the stand-ins' memory and every toy's place must match every tick. The counters line prints how many pushes gs-sim gave.
+
 ## `game/ph_bots_seek.gd`
 
 - The hunters' senses for a tick, all of them in one call into gs-sim. Rays and all are matched. What a hunter does with them (chase, test, walk, look) stays in script.

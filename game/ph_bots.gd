@@ -4,17 +4,23 @@ extends "ph_bots_seek.gd"
 ## search the rooms and test what looks wrong. The survey is the base script; what is below drives.
 
 
+var _driving: bool = false
+var _heads_known: bool = false
+var _heads: PackedVector3Array = PackedVector3Array()
+var _heads_of: Array[PhPlayer] = []
+
+
 ## What every stand-in presses this tick. Called by the game before the bodies move.
 func drive() -> void:
 	var players: Dictionary = game.get("players")
-	var any := false
+	var ours: Array[PhPlayer] = []  # perf-lint: allow alloc one list a tick
 
 	for id: StringName in players:
-		if (players[id] as PhPlayer).is_bot:
-			any = true
-			break
+		var player: PhPlayer = players[id]
+		if player.is_bot:
+			ours.append(player)
 
-	if not any:
+	if ours.is_empty():
 		return
 
 	var phase: int = game.get("phase")
@@ -25,13 +31,13 @@ func drive() -> void:
 	# The props first, then the hunters: a hunter's senses read the props as they are after
 	# their own turn (a new disguise, a taunt), all hunters' in one native call when there is one.
 	var seekers: Array[PhPlayer] = []
-	for id: StringName in players:
-		var player: PhPlayer = players[id]
-
-		if not player.is_bot or not player.is_alive() or player.watching:
+	_driving = true
+	_heads_known = false
+	for player in ours:
+		if not player.is_alive() or player.watching:
 			continue
 
-		var side: int = game.call("team_of", id)
+		var side: int = game.call("team_of", player.player_id)
 
 		if phase == 2 and side != PROPS:
 			seekers.append(player)
@@ -43,6 +49,8 @@ func drive() -> void:
 			_hide(player, command)
 
 		player.controller.apply_command(command)
+	_driving = false
+	_heads_known = false
 
 	if not seekers.is_empty():
 		_sense_hunters(seekers)
@@ -61,16 +69,18 @@ func drive() -> void:
 ## This tick's command for [param player], starting from where it looks.
 func _command_for(player: PhPlayer) -> GSFpsCommand:
 	var command := GSFpsCommand.new()
-	command.yaw = player.controller.state.yaw
-	command.pitch = player.controller.state.pitch
+	var body := player.controller.state
+	command.yaw = body.yaw
+	command.pitch = body.pitch
 	aim_of(player).view_from(command.yaw, command.pitch)
 	return command
 
 
 func _state_of(player: PhPlayer) -> Dictionary:
-	if not _state.has(player.player_id):
+	var known: Variant = _state.get(player.player_id)
+	if known == null:
 		var seed := hash(String(player.player_id))
-		_state[player.player_id] = {
+		known = {
 			"aim": GSBotAim.new(seed, settings()),
 			"stream": GSRandomStream.new(seed, &"ph_bot"),
 			"goal": Vector3.INF, "path": PackedVector3Array(), "corner": 0, "path_at": -INF,
@@ -80,7 +90,8 @@ func _state_of(player: PhPlayer) -> Dictionary:
 			"prey": StringName(), "prey_seen_at": -INF, "prey_at": Vector3.INF,
 			"hunter_seen_at": -INF, "hunter_at": Vector3.INF, "seek_dirty": true,
 		}
-	return _state[player.player_id]
+		_state[player.player_id] = known
+	return known
 
 
 func aim_of(player: PhPlayer) -> GSBotAim:
@@ -91,8 +102,6 @@ func _hide(player: PhPlayer, command: GSFpsCommand) -> void:
 	var state := _state_of(player)
 	var t := now()
 	var phase: int = game.get("phase")
-	var at := player.controller.state.position
-
 
 	if (state["spot"] as Dictionary).is_empty():
 		if spots.is_empty() or t < float(state.get("retry_at", -INF)):
@@ -335,17 +344,28 @@ func _hidden_tick(player: PhPlayer, state: Dictionary, command: GSFpsCommand) ->
 func _watch_for_hunters(player: PhPlayer, state: Dictionary) -> void:
 	if int(game.get("_tick")) % 4 != 0:
 		return
-	var profile := settings().profile
+	if not _heads_known:
+		_gather_heads()
+	var sight: float = settings().profile.sight
 	var eye := player.eye_position()
-	for other in (game.call("players_on", HUNTERS) as Array):
-		var hunter := other as PhPlayer
+	for i in _heads.size():
+		if eye.distance_to(_heads[i]) < sight and _los(eye, _heads[i]):
+			state["hunter_seen_at"] = now()
+			state["hunter_at"] = _heads_of[i].controller.state.position
+			return
+
+
+## The live hunters' eyes, in the game's order. Kept for the props' turn, when no hunter moves; outside it
+## every watch gathers its own.
+func _gather_heads() -> void:
+	_heads.clear()
+	_heads_of.clear()
+	for hunter: PhPlayer in (game.call("players_on", HUNTERS) as Array):  # perf-lint: allow dynamic_call once every fourth tick; the game may override it
 		if not hunter.is_alive() or hunter.watching:
 			continue
-		var head := hunter.eye_position()
-		if eye.distance_to(head) < profile.sight and _los(eye, head):
-			state["hunter_seen_at"] = now()
-			state["hunter_at"] = hunter.controller.state.position
-			return
+		_heads_of.append(hunter)
+		var _at := _heads.push_back(hunter.eye_position())
+	_heads_known = _driving
 
 
 func _seek(player: PhPlayer, command: GSFpsCommand) -> void:

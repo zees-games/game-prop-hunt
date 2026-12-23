@@ -43,6 +43,14 @@ var _round_seed: int = 0
 var sides: Dictionary = {}
 var spectate: PhSpectate = null
 var _tick: int = 0
+## False: every `players_on` walks the players again (what `headless_roster_turn` compares with).
+static var keep_rosters: bool = true
+var _rosters: Dictionary[int, Array] = {}
+var _rosters_kept: bool = false
+var _push_feet: PackedVector3Array = PackedVector3Array()
+var _push_velocities: PackedVector3Array = PackedVector3Array()
+var _push_radii: PackedFloat64Array = PackedFloat64Array()
+var _push_heights: PackedFloat64Array = PackedFloat64Array()
 @export var authoritative: bool = true
 @export_range(1, 240, 1) var tick_rate: int = 64
 ## Whether the map is drawn. A client sets it.
@@ -202,6 +210,36 @@ func _draw_sides() -> void:
 		GSLog.debug(CHANNEL, "hunters drawn", {"why": str(picked["why"])})
 
 
+## The players on [param side], in joining order; the array is the caller's own. During a tick the lists are kept,
+## so a write to [member sides] past [method _set_side] shows from the next tick.
+func players_on(side: int) -> Array[PhPlayer]:
+	var out: Array[PhPlayer] = []  # perf-lint: allow alloc callers keep, sort and clear their list
+	if _rosters_kept and _rosters.has(side):
+		out.assign(_rosters[side])
+		return out
+
+	for id: StringName in players:
+		if int(sides.get(id, 0)) == side:
+			out.append(players[id])
+
+	if _rosters_kept:
+		var kept: Array[PhPlayer] = []  # perf-lint: allow alloc once a side and tick
+		kept.assign(out)
+		_rosters[side] = kept
+	return out
+
+
+## Starts keeping [method players_on]'s lists: called right before a tick's work.
+func _open_rosters() -> void:
+	_rosters.clear()
+	_rosters_kept = keep_rosters
+
+
+func _close_rosters() -> void:
+	_rosters_kept = false
+	_rosters.clear()
+
+
 func _set_side(id: StringName, side: int) -> void:
 	var player: PhPlayer = players.get(id)
 
@@ -210,6 +248,7 @@ func _set_side(id: StringName, side: int) -> void:
 
 	var was := int(sides.get(id, 0))
 	sides[id] = side
+	_rosters.clear()
 	player.team = side
 
 	if match_node != null and was != side:
@@ -263,6 +302,10 @@ func weapon_command_for(player: PhPlayer) -> GSWeaponCommand:
 func _advance_toys(delta: float) -> void:
 	if map == null or map.toys == null or map.toys.count() == 0:
 		return
+	_push_feet.clear()
+	_push_velocities.clear()
+	_push_radii.clear()
+	_push_heights.clear()
 	for id: StringName in players:
 		var player: PhPlayer = players[id]
 		if not player.is_alive() or player.watching:
@@ -271,5 +314,13 @@ func _advance_toys(delta: float) -> void:
 		var tunables := player.controller.tunables
 		var radius := tunables.radius if tunables != null else 0.35
 		var height := lerpf(tunables.stand_height, tunables.crouch_height, state.crouch_fraction) if tunables != null else 1.8
-		var _pushed := map.toys.push_from(state.position, state.velocity, radius, height)
+		var _f := _push_feet.push_back(state.position)
+		var _v := _push_velocities.push_back(state.velocity)
+		var _r := _push_radii.push_back(radius)
+		var _h := _push_heights.push_back(height)
+	if map.toys.has_method(&"push_all"):  # perf-lint: allow dynamic_call one a tick
+		map.toys.call(&"push_all", _push_feet, _push_velocities, _push_radii, _push_heights)  # perf-lint: allow dynamic_call one a tick; gs-props before API 15 has no push_all
+	else:
+		for i in _push_feet.size():
+			var _pushed := map.toys.push_from(_push_feet[i], _push_velocities[i], _push_radii[i], _push_heights[i])
 	map.toys.advance(delta)

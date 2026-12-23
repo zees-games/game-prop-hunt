@@ -526,6 +526,7 @@ func add_player(
 
 	players[player_id] = player
 	sides[player_id] = side
+	_rosters.clear()
 
 	if match_node != null:
 		var seated := match_node.add_player(String(player_id), display_name, _tick, side)
@@ -582,6 +583,7 @@ func remove_player(player_id: StringName) -> void:
 
 	players.erase(player_id)
 	sides.erase(player_id)
+	_rosters.clear()
 	bots.forget(player_id)
 
 	if taunts != null:
@@ -622,16 +624,6 @@ func side_colour(side: int) -> Color:
 		return TEAM_COLOURS[side - 1]
 
 	return Color(0.7, 0.7, 0.7)
-
-
-func players_on(side: int) -> Array[PhPlayer]:
-	var out: Array[PhPlayer] = []
-
-	for id: StringName in players:
-		if int(sides.get(id, 0)) == side:
-			out.append(players[id])
-
-	return out
 
 
 ## Whether [param player_id] may be damaged or eliminated now: false while their client is
@@ -1450,9 +1442,10 @@ func _advance_taunts() -> void:
 ## The points a prop earns while showing their own face.
 func _advance_reveals(delta: float) -> void:
 	for player in players_on(PROPS):
-		player.reveal_wait = maxf(player.reveal_ready_at - _now(), 0.0) if player.is_disguised() else 0.0
+		var disguised := player.is_disguised()
+		player.reveal_wait = maxf(player.reveal_ready_at - _now(), 0.0) if disguised else 0.0
 
-		if player.set_aside == null or player.is_disguised() or not player.is_alive():
+		if player.set_aside == null or disguised or not player.is_alive():
 			continue
 
 		var cap := rules.reveal_paid_seconds
@@ -1663,7 +1656,9 @@ func _physics_process(delta: float) -> void:
 ## One tick, counted by this world. What an offline client and the suite use.
 func simulate(delta: float) -> void:
 	_tick += 1
+	_open_rosters()
 	_step(delta)
+	_close_rosters()
 
 
 ## One tick, numbered by the netcode. What the bridge uses.
@@ -1672,7 +1667,9 @@ func tick_once(tick: int) -> void:
 		return
 
 	_tick = tick
+	_open_rosters()
 	_step(delta_for_tick())
+	_close_rosters()
 
 
 func current_tick() -> int:
