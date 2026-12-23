@@ -1,0 +1,6 @@
+{
+    "id": "game-prop-hunt",
+    "name": "Prop Hunt",
+    "settings": "prophunt",
+    "bots": 5
+}

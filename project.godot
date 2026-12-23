@@ -13,6 +13,7 @@ config_version=5
 config/name="Prop Hunt"
 config/description="Hide as the furniture. The props pick something in the room to become and stay still; the hunters, blindfolded while they hide, then have a few minutes to find them, and every wrong guess costs them health."
 run/main_scene="res://game/ph.tscn"
+run/main_scene.template="res://addons/gs_menu/launch/gs_native_start.tscn"
 config/features=PackedStringArray("4.7")
 config/icon="res://branding/icon.png"
 config/windows_native_icon="res://branding/icon.ico"
