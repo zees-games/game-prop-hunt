@@ -13,16 +13,20 @@ const PLAY_WARM_LEVEL := 19
 ## rest of [param all] is read in play and built at first equip. `--cl_weapon_views_deferred=0`, or an older pack:
 ## every one before the gate, as before. False when nothing was started (headless, no cover).
 static func warm(gate: GSLoadGate, camera: Camera3D, handed: Array[StringName], all: Array[StringName], view_model: ZeeViewModel) -> bool:
-	if GSAddonApi.build_level("zee_weapons") >= PLAY_WARM_LEVEL:
-		(ZeeWeaponViewWarm as Script).call(&"warm_play", gate)  # perf-lint: allow dynamic_call once per session, older zee pack
-	elif gate != null:  # a host zee before 19 (the shell's lock): the same warm here until the shell ships it
-		gate.set(&"warm_lights", 7)  # perf-lint: allow dynamic_call once at load, older gs-core
-		var items: Array = ZeeShotFx.warm()  # perf-lint: allow untyped_array once at load, zee's own return type
-		if GSAddonApi.build_level("gs_weapon") >= 73:
-			items.append_array((GSWeaponMuzzle as Script).call(&"warm_items"))  # perf-lint: allow dynamic_call once at load
-		gate.warm_up(items)
+	warm_play(gate)
 	if GSAddonApi.build_level("zee_weapons") >= SPLIT_LEVEL:
 		var warm_script: Script = ZeeWeaponViewWarm  # by name below, so an older zee pack still parses
 		return bool(warm_script.call(&"start_split", gate, camera, handed, all, view_model))  # perf-lint: allow dynamic_call once per session
 	return ZeeWeaponViewWarm.start_for(gate, camera, all, view_model)
 
+
+## The first shot's flash, fx and play lights, drawn once under the cover: zee-gs-weapons' own warm, or the same here
+## under a host zee before 19 (the shell's lock) until the shell ships it.
+static func warm_play(gate: GSLoadGate) -> void:
+	if GSAddonApi.build_level("zee_weapons") >= PLAY_WARM_LEVEL:
+		(ZeeWeaponViewWarm as Script).call(&"warm_play", gate)  # perf-lint: allow dynamic_call once per session, older zee pack
+	elif gate != null:
+		gate.set(&"warm_lights", 7)  # perf-lint: allow dynamic_call once at load, older gs-core
+		var items: Array = ZeeShotFx.warm()  # perf-lint: allow untyped_array once at load, zee's own return type
+		items += ((GSWeaponMuzzle as Script).call(&"warm_items") as Array) if GSAddonApi.build_level("gs_weapon") >= 73 else []  # perf-lint: allow dynamic_call once at load
+		gate.warm_up(items)
