@@ -31,6 +31,9 @@ var camera: Camera3D = null
 ## The grenades in the air, drawn from the world's list (`PhProjectiles`).
 var projectile_view: PhProjectileView = null
 
+## Everybody's figure of one frame, posed in one native call at the end of [method present_frame].
+static var _figures := GSHumanoidFigureBatch.new()
+
 ## Asks a server whether this player may edit it (sv_workbench_remote); null offline.
 var workbench_remote: GSGameWorkbenchRemoteClient = null
 
@@ -1470,11 +1473,11 @@ static func present_frame(
 		var colour := p_game.side_colour(p_game.team_of(key))
 		var hidden := (mine and first_person) or body == watched
 
-		if body.present_body(hidden, at, colour):
+		if body.present_body(hidden, at, colour, _figures):
 			shown += 1
 
 		var _pinged := body.present_beacon(delta, at, mine and first_person, period)
-
+	var _posed := _figures.flush()
 	return shown
 
 
