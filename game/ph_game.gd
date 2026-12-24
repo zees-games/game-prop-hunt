@@ -633,6 +633,7 @@ func sides_are_playable() -> bool:
 	return players.size() >= 2
 
 
+# hot-script: runs once, when the match starts
 func start() -> void:
 	if not authoritative:
 		return
@@ -746,6 +747,7 @@ func change_map_now(id: StringName) -> GSResult:
 	return GSResult.success(id)
 
 
+# hot-script: runs when a map is laid out, not per tick
 func _lay_out_map() -> void:
 	if catalogue == null:
 		return
