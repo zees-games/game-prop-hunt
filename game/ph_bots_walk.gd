@@ -176,7 +176,7 @@ func _legs_of(state: Dictionary) -> RefCounted:  # perf-lint: allow untyped_arra
 		return null
 	var legs: RefCounted = state["legs"]
 	if legs == null:
-		legs = ClassDB.instantiate(GSSim.MODULES[&"stand_in_legs"])  # perf-lint: allow alloc once a stand-in
+		legs = ClassDB.instantiate(GSSim.MODULES.get(&"stand_in_legs", &""))  # perf-lint: allow dynamic_call,alloc once a stand-in; MODULES.get keeps an older gs-sim parsing
 		var mark: Array = state["stuck"]  # perf-lint: allow untyped_array the stand-in's state record
 		legs.call(&"reset", mark[0], mark[1])  # perf-lint: allow dynamic_call once a stand-in
 		state["legs"] = legs

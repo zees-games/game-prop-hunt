@@ -44,7 +44,7 @@ func _native() -> RefCounted:
 	if not _asked:
 		_asked = true
 		if GSSim.has(&"stand_ins") and GSSim.has(&"sight"):
-			_table = ClassDB.instantiate(GSSim.MODULES[&"stand_ins"])
+			_table = ClassDB.instantiate(GSSim.MODULES.get(&"stand_ins", &""))  # perf-lint: allow dynamic_call made once; MODULES.get keeps an older gs-sim parsing
 			_ray = ClassDB.instantiate(GSSim.MODULES[&"sight"])
 			_table.call(&"set_sight", _ray)  # perf-lint: allow dynamic_call once a match
 			_watch_stock = stock(["_los"], "prop hunt stand-in watch")  # perf-lint: allow alloc once a match
