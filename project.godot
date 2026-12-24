@@ -11,6 +11,7 @@ config_version=5
 [application]
 
 config/name="Prop Hunt"
+config/project_settings_override="user://window.cfg"
 config/description="Hide as the furniture. The props pick something in the room to become and stay still; the hunters, blindfolded while they hide, then have a few minutes to find them, and every wrong guess costs them health."
 run/main_scene="res://game/ph.tscn"
 run/main_scene.template="res://addons/gs_menu/launch/gs_native_start.tscn"
@@ -39,6 +40,7 @@ texture={
 
 [rendering]
 
+environment/defaults/default_clear_color=Color(0.051, 0.0588, 0.0784, 1)
 textures/canvas_textures/default_texture_filter=0
 renderer/rendering_method="gl_compatibility"
 renderer/rendering_method.mobile="gl_compatibility"
