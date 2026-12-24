@@ -164,6 +164,9 @@ var block_rules: Object = null:
 		if block_rules != null and block_rules.has_signal(&"changed"):
 			block_rules.connect(&"changed", body_rules.refresh)
 
+## The map the start menu asked for, kept until it can be laid out (its pack may still be arriving).
+var start_map_id: StringName = asked_start_map()
+
 ## The map the next round plays, set by the players' vote or an operator, used once.
 var next_map_id: StringName = &""
 
@@ -241,8 +244,6 @@ func _ready() -> void:
 		GSGameMapPacks.follow(catalogue.add_directory, "maps", _maps_arrived)
 		# The Workshop's maps, solo only by the index's own session (an online session lists none).
 		catalogue.follow_content(GSContentIndex.shared(), PhCatalogue.accepted_map_kinds())
-		# A "Play map" link starts solo on its map; one the catalogue lacks falls through to the rotation.
-		next_map_id = solo_start_map()
 		# Laid out now, not on the first round: a warmup on an empty world is
 		# indistinguishable from a map that failed to load.
 		_lay_out_map()
@@ -659,7 +660,7 @@ func start() -> void:
 	# builds the bridge after), and a map built before it is a map no client is ever sent.
 	var id := StringName(str(map_doc.get("id", "")))
 
-	if not map_doc.is_empty() and catalogue != null and catalogue.playable(config.map_ids).has(id):
+	if not _start_map_ready() and not map_doc.is_empty() and catalogue != null and catalogue.playable(config.map_ids).has(id):
 		var _rebuilt := build_map(map_doc)
 		_place_everybody()
 	else:
@@ -760,11 +761,23 @@ func change_map_now(id: StringName) -> GSResult:
 	return GSResult.success(id)
 
 
+## True while the start menu's choice waits to be laid out and can be.
+func _start_map_ready() -> bool:
+	return start_map_id != &"" and catalogue != null and catalogue.playable(config.map_ids).has(start_map_id)
+
+
 func _lay_out_map() -> void:
 	if catalogue == null:
 		return
 
 	var doc: Dictionary = {}
+
+	# What the start menu asked for, as soon as this session has it; a vote since then outranks it.
+	if next_map_id == &"" and _start_map_ready():
+		next_map_id = start_map_id
+
+	if next_map_id != &"":
+		start_map_id = &""
 
 	if next_map_id != &"" and catalogue.playable(config.map_ids).has(next_map_id):
 		doc = catalogue.maps[next_map_id]
@@ -1010,13 +1023,13 @@ func rounds_left_on_map() -> int:
 
 ## How long the props get to hide: the map's, under the server's.
 func hide_limit() -> float:
-	var asked := float(map_doc.get("hide_seconds", 0.0))
+	var asked := float(map_doc.get("hide_seconds", 0.0)) if not start_changes.has("ph_hide_seconds") else 0.0
 	return minf(asked, config.hide_seconds) if asked > 0.0 else config.hide_seconds
 
 
 ## How long the hunters get to seek: the map's, under the server's ceiling.
 func round_limit() -> float:
-	var asked := float(map_doc.get("round_seconds", 0.0))
+	var asked := float(map_doc.get("round_seconds", 0.0)) if not start_changes.has("ph_round_seconds") else 0.0
 	return minf(asked, config.round_seconds) if asked > 0.0 else config.round_seconds
 
 
@@ -1986,3 +1999,10 @@ func arm(player: PhPlayer, weapon_id: StringName) -> bool:
 
 	player_armed.emit(player.player_id, weapon_id)
 	return true
+
+
+## The map this session was asked to open on (the start menu, a "Play map" link), or empty. By path:
+## a GameSpice Game without the reader asks for none.
+static func asked_start_map() -> StringName:
+	var path := "res://addons/gs_game/runtime/gs_game_start_options.gd"
+	return load(path).start_map() if ResourceLoader.exists(path) else solo_start_map()

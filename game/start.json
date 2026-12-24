@@ -5,5 +5,20 @@
 	"bots": 5,
 	"server_scene": "res://scenes/ph_server.tscn",
 	"module": "res://game/ph_module.gd",
-	"max_players": 24
+	"max_players": 24,
+	"maps": [
+		{"id": "ph_practice", "name": "Practice House", "detail": "Two rooms and a garden."}
+	],
+	"options": [
+		{"key": "bot_difficulty", "label": "Bot difficulty", "type": "choice", "default": "medium", "choices": [{"value": "easy", "label": "Easy"}, {"value": "medium", "label": "Medium"}, {"value": "hard", "label": "Hard"}, {"value": "nightmare", "label": "Nightmare"}]},
+		{"key": "ph_hide_seconds", "label": "Hiding time (seconds)", "type": "int", "default": 30, "min": 0, "max": 180, "step": 1},
+		{"key": "ph_round_seconds", "label": "Round length (seconds)", "type": "int", "default": 300, "min": 30, "max": 1800, "step": 5},
+		{"key": "ph_rounds_per_map", "label": "Rounds per map", "type": "int", "default": 4, "min": 1, "max": 50, "step": 1},
+		{"key": "ph_players_per_hunter", "label": "Players per hunter", "type": "float", "default": 3, "min": 1, "max": 32, "step": 0.5},
+		{"key": "ph_max_hunters", "label": "Most hunters", "type": "int", "default": 8, "min": 0, "max": 32, "step": 1},
+		{"key": "ph_hunter_pick", "label": "Hunters are picked", "type": "choice", "default": "0", "choices": [{"value": "0", "label": "At random"}, {"value": "1", "label": "In turn"}, {"value": "2", "label": "By swapping sides"}]},
+		{"key": "ph_hunter_health", "label": "Hunter health", "type": "int", "default": 100, "min": 1, "max": 400, "step": 1},
+		{"key": "ph_friendly_fire", "label": "Friendly fire", "type": "bool", "default": false},
+		{"key": "ph_timeout_winner", "label": "When time runs out", "type": "choice", "default": "1", "choices": [{"value": "0", "label": "Draw"}, {"value": "1", "label": "Props win"}, {"value": "2", "label": "Hunters win"}]}
+	]
 }

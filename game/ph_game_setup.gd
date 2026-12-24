@@ -21,6 +21,9 @@ var map: PhMap = null
 var spawn_model: GSGameMapEditSpawns = null
 ## The map this round is played on.
 var map_doc: Dictionary = {}
+
+## What the start menu's player set by hand, over what a map asks for.
+var start_changes: Dictionary = asked_changes()
 var match_node: GSMatch = null
 const PhMap := preload("ph_map.gd")
 const PhSpawnEdit := preload("ph_spawn_edit.gd")
@@ -197,7 +200,7 @@ func _draw_sides() -> void:
 
 	# A map may ask for its own share of hunters: a big school with a hiding place every few
 	# metres wants more of them than a cottage (`ph-bots-map-spread-1`).
-	var want := config.hunters_for(keys.size(), float(map_doc.get("players_per_hunter", 0.0)))
+	var want := config.hunters_for(keys.size(), float(map_doc.get("players_per_hunter", 0.0)) if not start_changes.has("ph_players_per_hunter") else 0.0)
 	var picked: Dictionary = GSTeamRotation.pick(
 		keys, want, config.hunter_pick as GSTeamRotation.Mode, hunter_history, _round_seed, wishes
 	)
@@ -324,3 +327,9 @@ func _advance_toys(delta: float) -> void:
 		for i in _push_feet.size():
 			var _pushed := map.toys.push_from(_push_feet[i], _push_velocities[i], _push_radii[i], _push_heights[i])
 	map.toys.advance(delta)
+
+
+## The options the player changed in the start menu (a set of cvar names): a map's own value gives way to these.
+static func asked_changes() -> Dictionary:
+	var path := "res://addons/gs_game/runtime/gs_game_start_options.gd"
+	return load(path).changed() if ResourceLoader.exists(path) else {}
