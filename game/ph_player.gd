@@ -19,6 +19,12 @@ const BODY_HEIGHT := 1.8
 const BODY_CROUCH := 0.95
 const BODY_STEP := 0.4
 
+const ROSTER_WALK := "res://addons/gs_player_controller/fp/nodes/gs_fps_roster_walk.gd"
+
+## gs-player-controller's roster walk (its API 79), one for all players, while `native_walk` is on. Null on an older addon.
+static var walk: RefCounted = null
+static var _walk_looked := false
+
 @export var player_id: StringName = &"local"
 @export var display_name: String = "Player"
 @export var samples_input: bool = false
@@ -35,6 +41,9 @@ var controller: PhController = null
 var sampler: GSFpsSampler = null
 var health: GSHealth = null
 var hitboxes: GSHitboxSet = null
+var _chest_box: GSHitbox = null
+var _head_box: GSHitbox = null
+var _prop_box: GSHitbox = null
 
 ## A hunter's weapons. Null on a prop.
 var weapons: ZeeWeaponRig = null
@@ -225,7 +234,7 @@ func simulate(tick: int, delta: float) -> void:
 
 		controller.apply_command(sampled)
 
-	step_controller(tick, delta)
+	step_controller(tick, delta, true)
 	global_position = controller.state.position
 
 
@@ -336,6 +345,9 @@ func build_hitboxes(combat: GSCombatManager) -> void:
 	prop.enabled = false
 	hitboxes.add_child(prop)
 
+	_chest_box = chest
+	_head_box = head
+	_prop_box = prop
 	hitboxes.refresh()
 	hitboxes.register_with(combat, entity_id)
 	_fit_hitboxes()
@@ -348,23 +360,19 @@ func _fit_hitboxes() -> void:
 		return
 
 	var disguised := is_disguised()
-	var chest := hitboxes.get_node_or_null(^"Chest") as GSHitbox
-	var head := hitboxes.get_node_or_null(^"Head") as GSHitbox
-	var prop := hitboxes.get_node_or_null(^"Prop") as GSHitbox
+	if _chest_box != null:
+		_chest_box.enabled = not disguised
+	if _head_box != null:
+		_head_box.enabled = not disguised
 
-	if chest != null:
-		chest.enabled = not disguised
-	if head != null:
-		head.enabled = not disguised
-
-	if prop != null:
-		prop.enabled = disguised
+	if _prop_box != null:
+		_prop_box.enabled = disguised
 
 		if disguised:
 			# The box turned about its middle, the middle at half the leant height: what is drawn.
 			var size := disguise.size
-			prop.half_extents = size * 0.5
-			prop.transform = disguise.box_transform(controller.state.yaw if controller != null else 0.0)
+			_prop_box.half_extents = size * 0.5
+			_prop_box.transform = disguise.box_transform(controller.state.yaw if controller != null else 0.0)
 			hitboxes.bounds_offset = Vector3(0.0, disguise.middle_height(), 0.0)
 			hitboxes.bounds_radius = maxf(size.length() * 0.6, 0.5)
 		else:
@@ -646,16 +654,29 @@ func describe() -> Dictionary:
 
 ## The motor's tick at the weapon's ADS pace while the rig says it is aimed. The server, offline and a predicting client all come through here
 ## and read the same rig rule, so the prediction agrees. The top speed is scaled for the one tick and put back (the tunables are shared).
-func step_controller(tick: int, delta: float) -> void:
+## [param served]: the server's own tick, which may go through [member walk]. A client's replay never does.
+func step_controller(tick: int, delta: float, served: bool = false) -> void:
 	var rig := _rig()
 	var tunables := controller.tunables
 	var scale := rig.ads_move_scale() if rig != null else 1.0
 
 	if tunables == null or scale >= 1.0:
-		controller.simulate_tick(tick, delta)
+		_tick_controller(tick, delta, served)
 		return
 
 	var kept := tunables.max_speed
 	tunables.max_speed = kept * clampf(scale, 0.05, 1.0)
-	controller.simulate_tick(tick, delta)
+	_tick_controller(tick, delta, served)
 	tunables.max_speed = kept
+
+
+func _tick_controller(tick: int, delta: float, served: bool) -> void:
+	var walking := served and config != null and config.native_walk
+	if walking and not _walk_looked:
+		_walk_looked = true
+		if ResourceLoader.exists(ROSTER_WALK):
+			walk = (load(ROSTER_WALK) as GDScript).new()
+	if walk == null or not walking:
+		controller.simulate_tick(tick, delta)
+		return
+	var _walked: bool = walk.call(&"tick", controller, tick, delta)  # perf-lint: allow dynamic_call an addon script older pins lack

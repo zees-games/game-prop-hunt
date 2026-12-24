@@ -325,9 +325,9 @@ func _hidden_tick(player: PhPlayer, state: Dictionary, command: GSFpsCommand) ->
 		var _taunted: bool = game.call("taunt", player.player_id)
 
 
-## Remembers where a hunter it can see is.
+## Remembers where a hunter it can see is. Every fourth tick, each prop on its own, so their sight rays do not share one.
 func _watch_for_hunters(player: PhPlayer, state: Dictionary) -> void:
-	if int(game.get("_tick")) % 4 != 0:
+	if (int(game.get("_tick")) + player.entity_id) % 4 != 0:
 		return
 	if not _heads_known:
 		_gather_heads()
@@ -352,7 +352,7 @@ func _watch_for_hunters(player: PhPlayer, state: Dictionary) -> void:
 func _gather_heads() -> void:
 	_heads.clear()
 	_heads_of.clear()
-	for hunter: PhPlayer in (game.call("players_on", HUNTERS) as Array):  # perf-lint: allow dynamic_call once every fourth tick; the game may override it
+	for hunter: PhPlayer in (game.call("players_on", HUNTERS) as Array):  # perf-lint: allow dynamic_call at most once a tick in the props' turn; the game may override it
 		if not hunter.is_alive() or hunter.watching:
 			continue
 		_heads_of.append(hunter)

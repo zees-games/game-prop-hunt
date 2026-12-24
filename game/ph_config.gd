@@ -273,6 +273,9 @@ extends GSConfig
 @export var progress_directory: String = ""
 @export var report_progress: bool = false
 
+## The server's movement ticks go through gs-player-controller's roster walk, in gs-sim; off is each controller's own tick.
+@export var native_walk: bool = false
+
 
 ## The movement numbers a client predicts with, in the order the HELLO carries them (the bool is [member auto_bunny_hop]).
 func movement_floats() -> PackedFloat32Array:
