@@ -9,6 +9,9 @@
 	"maps": [
 		{"id": "ph_practice", "name": "Practice House", "detail": "Two rooms and a garden."}
 	],
+	"modes": [
+		{"id": "prophunt", "name": "Prop Hunt", "detail": "Hide as an object, or hunt the ones that did."}
+	],
 	"options": [
 		{"key": "bot_difficulty", "label": "Bot difficulty", "type": "choice", "default": "medium", "choices": [{"value": "easy", "label": "Easy"}, {"value": "medium", "label": "Medium"}, {"value": "hard", "label": "Hard"}, {"value": "nightmare", "label": "Nightmare"}]},
 		{"key": "ph_hide_seconds", "label": "Hiding time (seconds)", "type": "int", "default": 30, "min": 0, "max": 180, "step": 1},
@@ -19,6 +22,19 @@
 		{"key": "ph_hunter_pick", "label": "Hunters are picked", "type": "choice", "default": "0", "choices": [{"value": "0", "label": "At random"}, {"value": "1", "label": "In turn"}, {"value": "2", "label": "By swapping sides"}]},
 		{"key": "ph_hunter_health", "label": "Hunter health", "type": "int", "default": 100, "min": 1, "max": 400, "step": 1},
 		{"key": "ph_friendly_fire", "label": "Friendly fire", "type": "bool", "default": false},
-		{"key": "ph_timeout_winner", "label": "When time runs out", "type": "choice", "default": "1", "choices": [{"value": "0", "label": "Draw"}, {"value": "1", "label": "Props win"}, {"value": "2", "label": "Hunters win"}]}
+		{"key": "ph_timeout_winner", "label": "When time runs out", "type": "choice", "default": "1", "choices": [{"value": "0", "label": "Draw"}, {"value": "1", "label": "Props win"}, {"value": "2", "label": "Hunters win"}]},
+		{"key": "ph_warmup_seconds", "label": "Warmup (seconds)", "type": "int", "default": 8, "min": 0, "max": 300, "step": 1},
+		{"key": "ph_min_hunters", "label": "Fewest hunters", "type": "int", "default": 1, "min": 1, "max": 16, "step": 1},
+		{"key": "ph_allow_side_choice", "label": "Players may ask for a side", "type": "bool", "default": true},
+		{"key": "ph_auto_taunt_seconds", "label": "Taunt when standing still (seconds)", "type": "int", "default": 60, "min": 0, "max": 600, "step": 1, "description": "A prop that stays put this long makes a sound. 0 = never."},
+		{"key": "ph_beacon_props_left", "label": "Show the last props", "type": "int", "default": 1, "min": 0, "max": 32, "step": 1, "description": "Marks every prop once this few are left. 0 = never."},
+		{"key": "ph_decoy_penalty", "label": "Cost of shooting furniture", "type": "float", "default": 0.2, "min": 0, "max": 5, "step": 0.05, "description": "Share of the shot's damage the hunter takes. 0 = none."},
+		{"key": "ph_prop_max_volume", "label": "Largest prop (cubic meters)", "type": "float", "default": 8, "min": 0, "max": 100, "step": 0.5},
+		{"key": "ph_run_speed", "label": "Run speed", "type": "float", "default": 6.5, "min": 1, "max": 20, "step": 0.5},
+		{"key": "ph_auto_bunny_hop", "label": "Auto bunny hop", "type": "bool", "default": false},
+		{"key": "ph_intermission_seconds", "label": "Time between rounds (seconds)", "type": "int", "default": 8, "min": 0, "max": 60, "step": 1, "only": "host"},
+		{"key": "ph_killcam_seconds", "label": "Final killcam (seconds)", "type": "float", "default": 0, "min": 0, "max": 30, "step": 0.5, "description": "0 = off.", "only": "host"},
+		{"key": "ph_shuffle_maps", "label": "Maps in random order", "type": "bool", "default": true, "only": "host"},
+		{"key": "ph_spectate_camera", "label": "Players who are out may watch", "type": "choice", "default": "0", "choices": [{"value": "0", "label": "Anybody"}, {"value": "1", "label": "Their own side"}, {"value": "2", "label": "Nobody"}], "only": "host"}
 	]
 }
