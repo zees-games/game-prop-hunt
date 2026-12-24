@@ -21,10 +21,6 @@ const PhFlashlight := preload("ph_flashlight.gd")
 ## autoload: a server and a client in one process are two of these.
 const SERVICE := &"ph_game"
 
-## Where a host that runs this game with no server (the client shell's Solo play) publishes
-## the map packs it mounted for it. See [GSGameMapPacks].
-const SOLO_SERVICE := &"gs_solo"
-
 ## Snapshots a second. What a hunter reads continuously is a prop moving across a room.
 const NET_SNAPSHOT_RATE := 30
 
@@ -164,12 +160,6 @@ var block_rules: Object = null:
 		if block_rules != null and block_rules.has_signal(&"changed"):
 			block_rules.connect(&"changed", body_rules.refresh)
 
-## The map the start menu asked for, kept until it can be laid out (its pack may still be arriving).
-var start_map_id: StringName = asked_start_map()
-
-## The map the next round plays, set by the players' vote or an operator, used once.
-var next_map_id: StringName = &""
-
 ## Seconds into the current phase, and into the seeking. Simulated, never a wall clock.
 var phase_elapsed: float = 0.0
 var seek_elapsed: float = 0.0
@@ -252,15 +242,6 @@ func _ready() -> void:
 		GSRegistry.register(SERVICE, self)
 
 	GSLog.info(CHANNEL, "world ready", config.describe())
-
-
-## The map the client shell was asked to start solo on (`--solo-map`, a hotspot "Play map" link): its
-## `start_map`, or empty with no host, no such property or none asked. Duck-typed.
-static func solo_start_map() -> StringName:
-	var host: Object = GSRegistry.get_service(SOLO_SERVICE)
-	if host == null or not (&"start_map" in host):
-		return &""
-	return StringName(str(host.get(&"start_map")))
 
 
 ## A map pack finished downloading: it joins the rotation, and is laid out if there was nothing to play.
@@ -761,25 +742,15 @@ func change_map_now(id: StringName) -> GSResult:
 	return GSResult.success(id)
 
 
-## True while the start menu's choice waits to be laid out and can be.
-func _start_map_ready() -> bool:
-	return start_map_id != &"" and catalogue != null and catalogue.playable(config.map_ids).has(start_map_id)
-
-
 func _lay_out_map() -> void:
 	if catalogue == null:
 		return
 
 	var doc: Dictionary = {}
 
-	# What the start menu asked for, as soon as this session has it; a vote since then outranks it.
-	if next_map_id == &"" and _start_map_ready():
-		next_map_id = start_map_id
+	_take_start_map()
 
-	if next_map_id != &"":
-		start_map_id = &""
-
-	if next_map_id != &"" and catalogue.playable(config.map_ids).has(next_map_id):
+	if next_map_id != &"" and catalogue.holds(next_map_id):
 		doc = catalogue.maps[next_map_id]
 
 	next_map_id = &""
@@ -1999,10 +1970,3 @@ func arm(player: PhPlayer, weapon_id: StringName) -> bool:
 
 	player_armed.emit(player.player_id, weapon_id)
 	return true
-
-
-## The map this session was asked to open on (the start menu, a "Play map" link), or empty. By path:
-## a GameSpice Game without the reader asks for none.
-static func asked_start_map() -> StringName:
-	var path := "res://addons/gs_game/runtime/gs_game_start_options.gd"
-	return load(path).start_map() if ResourceLoader.exists(path) else solo_start_map()

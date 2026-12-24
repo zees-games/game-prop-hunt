@@ -2,6 +2,10 @@ extends "ph_game_rotation.gd"
 
 ## The setup half of [code]ph_game.gd[/code]: the effects, progress and spectate nodes, sides drawn and set, a hunter armed, movement adopted.
 
+## Where a host that runs this game with no server (the client shell's Solo play) publishes
+## the map packs it mounted for it. See [GSGameMapPacks].
+const SOLO_SERVICE := &"gs_solo"
+
 signal side_changed(player_id: StringName, side: int)
 signal achievement_earned(player_id: StringName, title: String, points: int)
 signal player_armed(player_id: StringName, weapon_id: StringName)
@@ -22,8 +26,14 @@ var spawn_model: GSGameMapEditSpawns = null
 ## The map this round is played on.
 var map_doc: Dictionary = {}
 
+## The map the start menu asked for, kept until it can be laid out (its pack may still be arriving).
+var start_map_id: StringName = asked_start_map()
+
+## The map the next round plays, set by the players' vote or an operator, used once.
+var next_map_id: StringName = &""
+
 ## What the start menu's player set by hand, over what a map asks for.
-var start_changes: Dictionary = asked_changes()
+var start_changes: Dictionary[String, bool] = asked_changes()
 var match_node: GSMatch = null
 const PhMap := preload("ph_map.gd")
 const PhSpawnEdit := preload("ph_spawn_edit.gd")
@@ -330,6 +340,38 @@ func _advance_toys(delta: float) -> void:
 
 
 ## The options the player changed in the start menu (a set of cvar names): a map's own value gives way to these.
-static func asked_changes() -> Dictionary:
+static func asked_changes() -> Dictionary[String, bool]:
 	var path := "res://addons/gs_game/runtime/gs_game_start_options.gd"
-	return load(path).changed() if ResourceLoader.exists(path) else {}
+	var out: Dictionary[String, bool]
+	if ResourceLoader.exists(path):
+		out.assign(load(path).changed_keys())
+	return out
+
+
+## True while the start menu's choice waits to be laid out and can be.
+func _start_map_ready() -> bool:
+	return start_map_id != &"" and catalogue != null and catalogue.holds(start_map_id)
+
+
+## What the start menu asked for becomes the next map as soon as this session has it; a vote since then outranks it.
+func _take_start_map() -> void:
+	if next_map_id == &"" and _start_map_ready():
+		next_map_id = start_map_id
+	if next_map_id != &"":
+		start_map_id = &""
+
+
+## The map this session was asked to open on (the start menu, a "Play map" link), or empty. By path:
+## a GameSpice Game without the reader asks for none.
+static func asked_start_map() -> StringName:
+	var path := "res://addons/gs_game/runtime/gs_game_start_options.gd"
+	return load(path).start_map() if ResourceLoader.exists(path) else solo_start_map()
+
+
+## The map the client shell was asked to start solo on (`--solo-map`, a hotspot "Play map" link): its
+## `start_map`, or empty with no host, no such property or none asked. Duck-typed.
+static func solo_start_map() -> StringName:
+	var host: Object = GSRegistry.get_service(SOLO_SERVICE)
+	if host == null or not (&"start_map" in host):
+		return &""
+	return StringName(str(host.get(&"start_map")))  # perf-lint: allow all read once, at the start
