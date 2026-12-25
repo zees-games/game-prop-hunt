@@ -238,3 +238,18 @@ func _check_board(client: Node, menu: GSMenu) -> void:
 	if ResourceLoader.exists("res://addons/gs_menu/ui/gs_menu_scoreboard_probe.gd"):
 		probe = await load("res://addons/gs_menu/ui/gs_menu_scoreboard_probe.gd").call(&"run", board, get_tree())
 	_check(bool(probe.get("ok", false)), "the board goes interactive, a click opens a player's profile and a right click gives a menu", str(probe))
+
+
+## A menu or another window eats the release: fire and reload must not stay down.
+func _test_held_release(client: Node) -> void:
+	var let_go := true
+	for way in 2:
+		client.set(&"_firing", true)
+		client.set(&"_reloading", true)
+		if way == 0:
+			client.call(&"_suspend_input", true)
+			client.call(&"_suspend_input", false)
+		else:
+			client.notification(NOTIFICATION_APPLICATION_FOCUS_OUT)
+		let_go = let_go and not bool(client.get("_firing")) and not bool(client.get("_reloading"))
+	_check(let_go, "a held fire and reload are let go when a menu or another window takes the input")

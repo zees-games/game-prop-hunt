@@ -991,18 +991,7 @@ func _test_the_client() -> void:
 	_check(covered and platform.is_shown() and not platform.is_input_blocked() and platform.console != null,
 		"the loading cover is up at the start and lifts once the player is in, with the console built",
 		str(platform.describe()) if platform != null else "no platform")
-	# A menu or another window eats the release: fire and reload must not stay down.
-	var let_go := true
-	for way in 2:
-		client.set(&"_firing", true)
-		client.set(&"_reloading", true)
-		if way == 0:
-			client.call(&"_suspend_input", true)
-			client.call(&"_suspend_input", false)
-		else:
-			client.notification(NOTIFICATION_APPLICATION_FOCUS_OUT)
-		let_go = let_go and not bool(client.get("_firing")) and not bool(client.get("_reloading"))
-	_check(let_go, "a held fire and reload are let go when a menu or another window takes the input")
+	_test_held_release(client)
 
 	var fx: GSFxBreak = client.get("break_fx").break_fx
 	fx.config.headless = true

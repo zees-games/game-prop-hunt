@@ -53,13 +53,9 @@ var _arm: GSCameraBoom = null
 var _fade: GSCameraFade = null
 var _rig_height: float = 0.0
 
-var _firing: bool = false
-var _alt: bool = false
-
 ## The lens before an aim zooms it: the menu's field of view lands here, not on the camera, so
 ## the zoom always scales the player's own setting and never compounds frame to frame.
 var base_fov: float = 90.0
-var _reloading: bool = false
 var _slot: int = 0
 var _wheel: GSWeaponWheel
 
@@ -1061,28 +1057,6 @@ func _stamp(command: GSFpsCommand) -> void:
 	command.set_button(PhNetCommand.BUTTON_FIRE, _firing or (touch != null and touch.is_held(&"fire") and is_hunter() and not is_spectating()))
 	command.set_button(PhNetCommand.BUTTON_ALT, _alt)
 	command.set_button(PhNetCommand.BUTTON_RELOAD, _reloading)
-
-
-# hot-script: runs once when a menu or focus change takes the input, never per tick
-func _suspend_input(suspended: bool) -> void:
-	super(suspended)
-	if suspended:
-		_release_held()
-
-
-# hot-script: runs once when a menu or focus change takes the input, never per tick
-## A menu, chat or another window eats the button's release, so what is held is let go here or it stays down (fire behind the menu).
-func _release_held() -> void:
-	_firing = false
-	_alt = false
-	_reloading = false
-	_aiming = false
-
-
-# hot-script: runs once when a menu or focus change takes the input, never per tick
-func _notification(what: int) -> void:
-	if what == NOTIFICATION_APPLICATION_FOCUS_OUT or what == NOTIFICATION_WM_WINDOW_FOCUS_OUT:
-		_release_held()
 
 
 func _drive_view_model(command: GSFpsCommand) -> void:

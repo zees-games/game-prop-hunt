@@ -5,6 +5,10 @@ extends "ph_client_round.gd"
 ## The Aim key held (`PhBindings.AIM`, right mouse): a hunter's view model comes up and the
 ## lens zooms. Presentation only.
 var _aiming: bool = false
+## The other held buttons, read once a tick by [code]ph_client.gd[/code].
+var _firing: bool = false
+var _alt: bool = false
+var _reloading: bool = false
 var audio: PhAudio = null
 ## Splinters and shards where furniture breaks.
 var break_fx: Node = null
@@ -320,13 +324,30 @@ func _burst_prop(who: PhPlayer, death: GSPlayerDeath) -> PhDebris:
 	return debris
 
 
-## ph_client.gd also lets go of what is held.
 func _suspend_input(suspended: bool) -> void:
+	if suspended:
+		_release_held()
+
 	if _sampler != null:
 		_sampler.suspended = suspended
 
 	if player != null and player.sampler != null:
 		player.sampler.suspended = suspended
+
+
+# hot-script: runs once when a menu or focus change takes the input, never per tick
+## A menu, chat or another window eats the button's release, so what is held is let go here or it stays down (fire behind the menu).
+func _release_held() -> void:
+	_firing = false
+	_alt = false
+	_reloading = false
+	_aiming = false
+
+
+# hot-script: runs once when a menu or focus change takes the input, never per tick
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT or what == NOTIFICATION_WM_WINDOW_FOCUS_OUT:
+		_release_held()
 
 
 func ask_taunt(taunt_id: StringName = &"") -> void:
