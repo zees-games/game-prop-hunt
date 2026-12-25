@@ -320,11 +320,8 @@ func _burst_prop(who: PhPlayer, death: GSPlayerDeath) -> PhDebris:
 	return debris
 
 
+## ph_client.gd also lets go of what is held.
 func _suspend_input(suspended: bool) -> void:
-	if suspended:
-		# The button's release goes to the menu, so the aim is let go here or it sticks up.
-		_aiming = false
-
 	if _sampler != null:
 		_sampler.suspended = suspended
 

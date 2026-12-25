@@ -1063,6 +1063,28 @@ func _stamp(command: GSFpsCommand) -> void:
 	command.set_button(PhNetCommand.BUTTON_RELOAD, _reloading)
 
 
+# hot-script: runs once when a menu or focus change takes the input, never per tick
+func _suspend_input(suspended: bool) -> void:
+	super(suspended)
+	if suspended:
+		_release_held()
+
+
+# hot-script: runs once when a menu or focus change takes the input, never per tick
+## A menu, chat or another window eats the button's release, so what is held is let go here or it stays down (fire behind the menu).
+func _release_held() -> void:
+	_firing = false
+	_alt = false
+	_reloading = false
+	_aiming = false
+
+
+# hot-script: runs once when a menu or focus change takes the input, never per tick
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT or what == NOTIFICATION_WM_WINDOW_FOCUS_OUT:
+		_release_held()
+
+
 func _drive_view_model(command: GSFpsCommand) -> void:
 	if weapons == null or player == null:
 		return
