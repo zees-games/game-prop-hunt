@@ -1,9 +1,8 @@
 extends ZeeHeldFigure
 
-## What somebody ELSE looks like: the family's default other player ([GSPlayerFigure]) at its stock side tint, with
-## the weapon they hold drawn in the right hand ([ZeeHeldFigure]).
+## Somebody ELSE: the family's [GSPlayerFigure] at its stock side tint, the held weapon in the right hand ([ZeeHeldFigure]).
 ## Client side only; top level, placed by the client every frame.
-## Somebody else's shot sounds from the counter (`PhAudio.on_weapon`); the hand draws the flash and the tracer.
+## Their shot sounds from the counter (`PhAudio.on_weapon`); the hand draws the flash and the tracer.
 
 
 func _init() -> void:

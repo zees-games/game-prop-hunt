@@ -8,7 +8,6 @@ const PhPaths := preload("ph_paths.gd")
 ## machine) with this game's materials, toys, and props that break and come back each round.
 ## The sun's shadow reach is the map's `sun_shadow_distance`, else the `ph_sun_shadow_distance` cvar (default 60 m).
 
-const CHANNEL := "ph.map"
 
 ## Props whose longest side is under this many metres cast no sun shadow (a disguise too, PhPlayer, so it is no tell), and the sun's cascades (gs-game
 ## GSGameShadowRules; `cl_prop_shadow_min` / `cl_shadow_splits` override them, -1 keeps these, 0 the old way).
@@ -38,7 +37,7 @@ func spawn(side: String, seat: int) -> Array[Variant]:
 
 
 func _init() -> void:
-	log_channel = CHANNEL
+	log_channel = "ph.map"
 	GSGameShadowRules.set_game_defaults(PROP_SHADOW_MIN, SUN_SHADOW_SPLITS)
 
 

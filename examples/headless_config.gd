@@ -169,6 +169,7 @@ const QUERY_FUNCS := {
 	"game/ph_game_report.gd": ["clear_between"],
 	"game/ph_bots_survey.gd": ["_los", "_los_prepare"],  # the bots' sight ray: the space bound once, rays from _step
 	"game/ph_bots_seek.gd": ["_sense_hunters"],  # binds the native seek batch's ray to the space, from _step via _drive_bots
+	"game/ph_stand_ins.gd": ["watches"],  # binds the native watch ray to the space, from the bots' tick
 	"game/ph_client.gd": ["_process"],
 	"game/ph_touch.gd": ["_crosshair", "crosshair_kind"],  # the auto-fire crosshair, from the overlay's _process
 }

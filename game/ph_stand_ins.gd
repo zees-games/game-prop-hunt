@@ -1,9 +1,8 @@
 extends RefCounted
 
-## What the stand-ins ask of gs-sim ([code]GSSimStandIns[/code]): the first hunter a hidden prop sees, the pool of
-## hiding places it chooses among, and how many of its kind stand round each piece. Every ask has its script beside it
-## in ph_bots*.gd, which answers with no library, with [member native_hide] off, or when a game's own script overrides
-## a method the native answer stands for.
+## The stand-ins' asks of gs-sim ([code]GSSimStandIns[/code]): first hunter seen, hiding places, kin round each piece.
+## Each has a script twin in ph_bots*.gd, used with no library, with [member native_hide] off, or when a game's own
+## script overrides a method the native answer stands for.
 
 const PhPaths := preload("ph_paths.gd")
 
