@@ -5,7 +5,7 @@ const PhGame := preload("../game/ph_game.gd")
 const PhPlayer := preload("../game/ph_player.gd")
 const PhBots := preload("../game/ph_bots.gd")
 
-## Stand-ins play whole rounds against each other on the real maps, and the suite holds how they hide and hunt to bands (props disguised and apart, still unless shot, 35-55% props at medium, a reachable hiding place). Rounds, not a unit test: stand-in props once stood as sinks in a hallway and the hunter found nobody. Ninety-six rounds by default, about 13 minutes.
+## Stand-ins play whole rounds against each other on the real maps, and the suite holds how they hide and hunt to bands (props disguised and apart, still unless shot, 35-55% props at medium, a reachable hiding place). Rounds, not a unit test: stand-in props once stood as sinks in a hallway and the hunter found nobody. Ninety-six rounds by default and more for [constant MAP_ROUNDS_OF]'s maps, about 15 minutes.
 ## `-- --shard <id>` plays one map's twelve rounds of the rotation and prints each as a `ROUND_JSON` line, holding only what is true of any round (disguised, board, reachable); `-- --merge LOG...` reads those lines from the shards' logs and holds the bands over all of them, so a
 ## sharded run (`game.sh test headless_bots`, up to four shards at once) reports what the one 96-round run reports. `-- --rounds N`, `--first N`, `--map <id>`, `--difficulty <preset>`, `PH_BOTS_TRACE=1`, `PH_ROUND_SECONDS`, `PH_HIDE_SECONDS`; without `maps/` linked it plays the practice house.
 
@@ -91,6 +91,8 @@ const MAP_BANDS := {
 	"ph_abandoned_church": Vector2(0.1, 0.65),
 }
 const HARD_PROPS_WIN := 0.4
+## Maps held over more than [constant MAP_ROUNDS] rounds, under the same band. ph_apartment: its first twelve seeds give the props 10, its next twelve 4, and 77 rounds alone give them 60%, so twelve rounds is the draw and not the map.
+const MAP_ROUNDS_OF := {"ph_apartment": 24}
 ## CI mode (`CI` is "true"): two rounds a map, because the full run exceeds a runner's 900 s suite cap; every check still runs.
 ## The close-game share is held to the per-map band, and the per-map bands are only reported. `--rounds N` overrides it.
 const CI_ROUNDS := 16
@@ -123,7 +125,8 @@ func _run() -> void:
 	var rounds := maxi(1, int(_arg(args, "--rounds", str(CI_ROUNDS if ci else 96))))
 	if shard != "":
 		# The map's share of the whole run: the rounds the one run plays on it.
-		rounds = maxi(1, int(_arg(args, "--rounds", str(rounds / MAPS.size()))))
+		var own: int = rounds / MAPS.size() if ci else int(MAP_ROUNDS_OF.get(shard, rounds / MAPS.size()))
+		rounds = maxi(1, int(_arg(args, "--rounds", str(own))))
 	var close_band := CI_PROPS_WIN if ci and args.find("--rounds") < 0 else PROPS_WIN
 	# One map only: its own rounds of the rotation (the 2nd, 6th, 10th... for the house), so a
 	# round played this way is the same round the whole run plays.
@@ -142,26 +145,9 @@ func _run() -> void:
 		_check(not results.is_empty(), "the shards' logs hold rounds", "%d rounds" % results.size())
 	else:
 		_section("%d rounds of stand-ins at %s%s%s%s" % [rounds, difficulty, "" if linked else " (no maps/: the practice house)", " (CI length)" if close_band == CI_PROPS_WIN else "", " (shard %s)" % shard if shard != "" else ""])
-	var played := 0
-	var r := first
-	while played < rounds:
-		var map_id: String = MAPS[r % MAPS.size()] if linked else "ph_practice"
-		# A converted map outside the suite's rotation (`-- --map ph_x`) plays its own rounds, seeded
-		# by their number, so it is measured on its own without changing what the suite's maps draw.
-		if only != "" and linked and not MAPS.has(only):
-			map_id = only
-		r += 1
-		if only != "" and linked and map_id != only:
-			continue
-		played += 1
-		var result := await _round(map_id, r - 1, difficulty)
-		results.append(result)
-		print("ROUND_JSON " + JSON.stringify(_wire(result)))
-		print("  round %2d %-11s %d hunters: found %d of %d props, mean last %5.1f s, %s; fit %.2f, spread %4.1f m; moving %4.1f s/prop-min; tests %2d props %2d furniture; decoy %5.1f hp, %d hunters killed by it; board %s; reach %d/%d" % [
-			r, map_id, result["hunters"], result["found"], result["props"], result["mean_last"],
-			"props win" if result["props_won"] else "hunters win", result["fit"], result["spread"], result["moving"],
-			result["tests_props"], result["tests_furniture"], result["decoy_hp"], result["decoy_deaths"],
-			"ok" if result["board_ok"] else "WRONG", result["reach"], result["places"]])
+	if rounds > 0:
+		var further := not ci and only == "" and linked and args.find("--rounds") < 0
+		results = await _play_rounds(rounds, first, only, difficulty, linked, further)
 	_completed += 1
 
 	_section("the bands")
@@ -270,6 +256,40 @@ func _run() -> void:
 	_check_placement(results, difficulty, shard)
 
 	_report_sections(_entered, _completed, SECTIONS)
+
+
+## Plays [param rounds] rounds of the rotation from [param first], or of [param only]; with [param further] the longer maps' rounds ([constant MAP_ROUNDS_OF]) follow, the same seeds their shards play.
+func _play_rounds(rounds: int, first: int, only: String, difficulty: String, linked: bool, further: bool) -> Array[Dictionary]:
+	var results: Array[Dictionary] = []
+	var extra := {}
+	if further:
+		for id: String in MAP_ROUNDS_OF:
+			extra[id] = int(MAP_ROUNDS_OF[id]) - rounds / MAPS.size()
+	var played := 0
+	var r := first
+	while played < rounds or extra.values().any(func(left: int) -> bool: return left > 0):
+		var map_id: String = MAPS[r % MAPS.size()] if linked else "ph_practice"
+		# A converted map outside the suite's rotation (`-- --map ph_x`) plays its own rounds, seeded
+		# by their number, so it is measured on its own without changing what the suite's maps draw.
+		if only != "" and linked and not MAPS.has(only):
+			map_id = only
+		r += 1
+		if only != "" and linked and map_id != only:
+			continue
+		if played >= rounds:
+			if int(extra.get(map_id, 0)) <= 0:
+				continue
+			extra[map_id] -= 1
+		played += 1
+		var result := await _round(map_id, r - 1, difficulty)
+		results.append(result)
+		print("ROUND_JSON " + JSON.stringify(_wire(result)))
+		print("  round %2d %-11s %d hunters: found %d of %d props, mean last %5.1f s, %s; fit %.2f, spread %4.1f m; moving %4.1f s/prop-min; tests %2d props %2d furniture; decoy %5.1f hp, %d hunters killed by it; board %s; reach %d/%d" % [
+			r, map_id, result["hunters"], result["found"], result["props"], result["mean_last"],
+			"props win" if result["props_won"] else "hunters win", result["fit"], result["spread"], result["moving"],
+			result["tests_props"], result["tests_furniture"], result["decoy_hp"], result["decoy_deaths"],
+			"ok" if result["board_ok"] else "WRONG", result["reach"], result["places"]])
+	return results
 
 
 ## The annotated map: where the props ended up standing and how much of the best places the
