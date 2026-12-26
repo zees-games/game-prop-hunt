@@ -1,5 +1,6 @@
 extends GSGameAudio
 
+const PhPlayer := preload("ph_player.gd")
 const PhPaths := preload("ph_paths.gd")
 const PhAmbience := preload("ph_ambience.gd")
 
@@ -193,6 +194,8 @@ func setup() -> GSResult:
 	if not ready_now.ok:
 		return ready_now
 	setup_footsteps(&"concrete")
+	steps.default_gear = &"light"
+	steps.gear_of = _gear_of
 	setup_beds(&"amb_outdoor")
 	setup_moods(PhAmbience.DEFAULT_MOOD, PhAmbience.make_rules(), &"amb_outdoor")
 	ambient.prefix_moods = PhAmbience.PREFIX_MOODS
@@ -222,6 +225,15 @@ const MAP_SOUND := {
 func on_map_doc(id: StringName, doc: Dictionary) -> void:
 	var row: Array = MAP_SOUND.get(id, [&"amb_outdoor", &"concrete"])
 	on_map_document(id, doc, row[0], row[1])
+
+
+# Asked only as a step plays: what that player has in hand.
+func _gear_of(body: Node3D) -> StringName:  # hot-script: asked once per audible step
+	var who := body as PhPlayer
+	if who == null:
+		return &""
+	# A disguised prop carries nothing to rustle.
+	return &"none" if who.is_disguised() else GSAudioStock.gear_of_weapon(who.held_id())
 
 
 ## Everybody this client knows steps, once a frame: players and bots alike.

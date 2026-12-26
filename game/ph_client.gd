@@ -327,11 +327,13 @@ func _on_roster_changed(session_id: int) -> void:
 		_follow_side()
 
 
-func _adopt(candidate: PhPlayer) -> void:
+func _adopt(candidate: PhPlayer) -> void:  # hot-script: wiring once per adopted player, not per tick
 	if candidate == null or player == candidate:
 		return
 
 	player = candidate
+	if audio != null and audio.steps != null:
+		audio.steps.local_body = player
 	# A client built without its _ready (a suite adopting a body) has no gate.
 	if gate != null:
 		gate.freeze(player)
