@@ -41,9 +41,12 @@ const PhPaths := preload("ph_paths.gd")
 const PhPlayer := preload("ph_player.gd")
 const PhProgress := preload("ph_progress.gd")
 const PhProjectiles := preload("ph_projectiles.gd")
+const PhRows := preload("ph_rows.gd")
 const PhSpectate := preload("ph_spectate.gd")
 ## player id -> PhPlayer.
 var players: Dictionary = {}
+## Everybody's movement tick as one native loop.
+var _rows := PhRows.new()
 var progress: PhProgress = null
 ## The hunters' grenades in flight (`ph_projectiles.gd`): flown on the server and solo, and as
 ## copies on a client from the LAUNCH events (`PhNetBridge`), which decide nothing.

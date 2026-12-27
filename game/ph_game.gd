@@ -502,6 +502,7 @@ func add_player(
 	health.died.connect(func(damage: GSDamage) -> void: _on_player_died(player, damage))
 
 	players[player_id] = player
+	_rows.reseat()
 	sides[player_id] = side
 	_rosters.clear()
 
@@ -545,6 +546,7 @@ func _bench(player: PhPlayer) -> void:
 			map.kill_height() + 8.0, _tick)
 
 
+# hot-script: runs once when a player leaves, not per tick
 func remove_player(player_id: StringName) -> void:
 	if not players.has(player_id):
 		return
@@ -559,6 +561,7 @@ func remove_player(player_id: StringName) -> void:
 		match_node.remove_player(String(player_id))
 
 	players.erase(player_id)
+	_rows.reseat()
 	sides.erase(player_id)
 	_rosters.clear()
 	bots.forget(player_id)
@@ -1666,10 +1669,12 @@ func _now() -> float:
 	return float(_tick) / float(maxi(tick_rate, 1))
 
 
-func _step(delta: float) -> void:
-	_advance_phase(delta)
-	_run_pending_hide()
-	_drive_bots()
+## Everybody's movement tick: one native call ([PhRows]), or player by player where the rows are not to be had.
+# hot-script: the walk is GSSimRosterLanes.run; the loop below is the one older pins already ran
+func _walk_players(delta: float) -> void:
+	if config.native_walk and delta > 0.0 and _rows.ready(players):
+		_rows.tick(_tick, delta)
+		return
 
 	for id: StringName in players:
 		var player: PhPlayer = players[id]
@@ -1678,6 +1683,13 @@ func _step(delta: float) -> void:
 			player.simulate(_tick, delta)
 			player.refit()
 
+
+func _step(delta: float) -> void:
+	_advance_phase(delta)
+	_run_pending_hide()
+	_drive_bots()
+
+	_walk_players(delta)
 	_advance_weapons()
 
 	if authoritative:

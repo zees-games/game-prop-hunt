@@ -220,9 +220,19 @@ var command_stamp: Callable = Callable()
 
 
 func simulate(tick: int, delta: float) -> void:
+	if not before_tick(delta):
+		return
+
+	step_controller(tick, delta, true)
+	global_position = controller.state.position
+
+
+## What comes before the controller's tick: the command. False when this body does not move this tick.
+# hot-script: the game's own key sampling and load gate, as simulate did it
+func before_tick(delta: float) -> bool:
 	# The world calls this by name, so a body the load gate froze is skipped here.
 	if is_inside_tree() and not can_process():
-		return
+		return false
 
 	if sampler != null:
 		# Settling under the cover runs the body with its input off (falls, lands, no keys).
@@ -230,12 +240,11 @@ func simulate(tick: int, delta: float) -> void:
 		var sampled := sampler.sample(delta) if gate == null or gate.is_open() else GSFpsCommand.new()
 
 		if command_stamp.is_valid():
-			command_stamp.call(sampled)
+			command_stamp.call(sampled)  # perf-lint: allow dynamic_call the client's own hook
 
 		controller.apply_command(sampled)
 
-	step_controller(tick, delta, true)
-	global_position = controller.state.position
+	return true
 
 
 func delta_for_tick() -> float:
@@ -659,18 +668,24 @@ func describe() -> Dictionary:
 ## and read the same rig rule, so the prediction agrees. The top speed is scaled for the one tick and put back (the tunables are shared).
 ## [param served]: the server's own tick, which may go through [member walk]. A client's replay never does.
 func step_controller(tick: int, delta: float, served: bool = false) -> void:
-	var rig := _rig()
 	var tunables := controller.tunables
-	var scale := rig.ads_move_scale() if rig != null else 1.0
+	var scale := aim_scale()
 
 	if tunables == null or scale >= 1.0:
 		_tick_controller(tick, delta, served)
 		return
 
 	var kept := tunables.max_speed
-	tunables.max_speed = kept * clampf(scale, 0.05, 1.0)
+	tunables.max_speed = kept * scale
 	_tick_controller(tick, delta, served)
 	tunables.max_speed = kept
+
+
+## What an aimed weapon leaves of the top speed; 1 when it is not aimed.
+# hot-script: one read of the weapon rig, which is a script
+func aim_scale() -> float:
+	var rig := _rig()
+	return clampf(rig.ads_move_scale(), 0.05, 1.0) if rig != null else 1.0
 
 
 func _tick_controller(tick: int, delta: float, served: bool) -> void:

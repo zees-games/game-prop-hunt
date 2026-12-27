@@ -7,7 +7,7 @@ extends "headless_run_hunter.gd"
 
 const SECTIONS := 33
 
-const CHECKS := 217
+const CHECKS := 218
 
 
 func _ready() -> void:
@@ -58,6 +58,14 @@ func _run() -> void:
 
 	await get_tree().process_frame
 
+	# The rows are gs-player-controller API 88's: nothing to ask of an older pin.
+	if ResourceLoader.exists("res://addons/gs_player_controller/fp/nodes/gs_fps_roster_rows.gd") and OS.get_environment("GS_SIM_REQUIRE_NATIVE") == "1":
+		var rows: GDScript = load("res://addons/gs_player_controller/fp/nodes/gs_fps_roster_rows.gd")
+		var walked: int = rows.get(&"native_rows")
+		var refused: int = rows.get(&"script_rows")
+		_check(walked > refused, "most player ticks were walked in the native rows", "%d native, %d script" % [walked, refused])
+	else:
+		_check(true, "the native player rows are not asked for here")
 	_report_sections(_sections_entered, _sections_finished, SECTIONS, CHECKS)
 
 

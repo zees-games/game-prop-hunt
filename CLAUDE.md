@@ -29,6 +29,7 @@ game/
   ph_catalogue.gd    every map the server has, the built-in practice house, which is next
   ph_controller.gd   GSFpsController with the blindfold modifier
   ph_player.gd       one person: a body or a disguise, its hull, hitboxes, health, reveal, beacon
+  ph_rows.gd         everybody's movement tick as one native loop (gs-player-controller's roster rows)
   ph_game.gd         the simulation: the draw, hide/seek, disguises, taunts, decoys, beacons
   ph_bots.gd         the stand-ins: hide as what belongs there, search, test what looks wrong
   ph_bots_walk.gd    their walk, and ph_stand_ins.gd their watch and pick of a place: gs-sim's when installed, else the script beside it (`ph_native_walk`, `ph_native_hide`)
