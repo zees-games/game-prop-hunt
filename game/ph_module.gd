@@ -389,8 +389,7 @@ func _bind_config(world: PhGame) -> void:
 		return
 	workbench = GSGameWorkbench.new()
 	workbench.name = "Workbench"
-	if PhSimHost.is_server_child():
-		PhSimHost.configure_child_workbench(workbench)
+	PhSimHost.configure_child_workbench(workbench)
 	workbench.dedicated = DisplayServer.get_name() == "headless"
 	workbench.listen_host_fn = func() -> bool: return DisplayServer.get_name() != "headless"
 	workbench.restart_round_fn = func(_args: Variant) -> GSResult:

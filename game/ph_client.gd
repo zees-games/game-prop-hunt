@@ -68,8 +68,7 @@ var gate: GSLoadGate = null
 
 
 func _ready() -> void:
-	# First, before anything can be drawn: the platform puts the loading cover up, held until the
-	# player exists and the camera is current, and finds the link.
+	# First, before anything can be drawn: the platform puts the loading cover up and finds the link.
 	# Solo's server tick runs in a second process; this client then joins it like any server.
 	var host := PhSimHost.new()
 	if await host.run_client(self, host.server_args(offline_bots, config_file)):
@@ -83,11 +82,9 @@ func _ready() -> void:
 	add_child(platform)
 	gate = platform.gate
 	ZeeModelCache.set_asset_root(PhPaths.art_root())
-
 	var config := PhConfig.new()
 	var binder := PhConfig.make_binder(config, config_file)
 	var loaded := binder.load_layers()
-
 	if not loaded.ok:
 		GSGameConfigBinder.fail_boot(get_tree(), loaded)
 		return
