@@ -5,6 +5,7 @@ const PhEvents := preload("ph_events.gd")
 const PhNetCommand := preload("ph_net_command.gd")
 const PhNetLink := preload("ph_net_link.gd")
 const PhPlayerNet := preload("ph_player_net.gd")
+const PhSeatWire := preload("ph_seat_wire.gd")
 const PhToyNet := preload("ph_toy_net.gd")
 const PhWeaponNet := preload("ph_weapon_net.gd")
 const PhInterest := preload("ph_interest.gd")
@@ -657,22 +658,10 @@ func ensure_game_ticked(tick: int) -> void:
 
 	_game_ticked_for = tick
 
-	for session_id in _behaviours:
-		var behaviour: PhPlayerNet = _behaviours[session_id]
-
-		# Only what a peer sent. A bot has no peer and is driven by the game itself, and an
-		# empty command applied over the top of that would stand it still.
-		if behaviour.player != null and behaviour.identity != null \
-				and behaviour.identity.owner_peer_id > 0:
-			behaviour.player.controller.apply_command(behaviour.last_move.duplicate_command())
-			behaviour.player.wanted_slot = behaviour.last_slot
-			behaviour.player.aiming = behaviour.last_aim
-
+	PhSeatWire.commands(_behaviours)
 	game.tick_once(tick)
-
-	# The toys where the physics left them, before the snapshot.
-	for behaviour: PhToyNet in _toy_nets:
-		behaviour.pull()
+	# Players and toys where the tick left them, before the snapshot.
+	PhSeatWire.pull_world(_behaviours, {}, _toy_nets)
 
 
 func client_tick(tick: int, command: GSFpsCommand, slot: int = 0, aim: bool = false) -> void:

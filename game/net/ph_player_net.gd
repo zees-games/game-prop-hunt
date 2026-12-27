@@ -1,6 +1,7 @@
 extends GSNetBehaviour
 
 const PhNetCommand := preload("ph_net_command.gd")
+const PhSeatWire := preload("ph_seat_wire.gd")
 const PhPlayer := preload("../ph_player.gd")
 
 ## What a networked player replicates: the movement state, health, weapons, and the numbers a hiding prop needs about itself.
@@ -161,8 +162,8 @@ func _net_apply_input(input: GSNetInput, _tick: int) -> void:
 			player.aiming = command.aim
 
 
-## On the authority the whole game ticks as one, so the first behaviour through drives the world and the rest find it done.
-## On a predicting client only the one predicted player is simulated, which is all a client may compute.
+## On the authority the whole game ticks as one: the first behaviour through drives the world, and the bridge says all
+## of them in one call. On a predicting client the one predicted player is all it may compute.
 func _net_simulate(tick: int, delta: float) -> void:
 	if player == null:
 		return
@@ -171,128 +172,25 @@ func _net_simulate(tick: int, delta: float) -> void:
 		if bridge != null:
 			bridge.ensure_game_ticked(tick)
 	else:
-		# The prediction: the controller's own tick, with the same hull the server sweeps —
-		# the disguise's, written into the tunables when the DISGUISE event arrived — and the
-		# same blindfold modifier, which travels in the movement state.
 		player.controller.apply_command(last_move.duplicate_command())
 		player.step_controller(tick, delta)
+		pull()
 
-	pull()
 
-
-## Authority only: what the simulation left this player as.
+## What the simulation left this player as.
 func pull() -> void:
-	if player == null:
-		return
-
-	GSFpsNetSync.pull(player.controller.state, self)
-
-	if player.health != null:
-		net_health = player.health.health
-		net_max_health = player.health.max_health
-
-	net_points = clampi(player.points, 0, 65535)
-	net_watching = player.watching
-	net_taunt_meter = player.taunt_meter
-	net_reveal_wait = clampi(int(ceilf(player.reveal_wait)), 0, 1023)
-	net_blind = player.blinded
-	net_beacon = player.beacon or player.marked
-	net_marked = player.marked and not player.beacon
-	net_flashlight = player.flashlight
-	# Only the server's counts: the client's own warps and ping_ms differ from the snapshot (a predicted pad, replays), so copying them made the prediction disagree with every snapshot (a replay storm).
-	if identity == null or identity.is_authoritative:
-		net_ping = clampi(player.ping_ms, 0, 1023)
-		net_warp = player.warps & 0xF
-
-	# [b]After the arsenal has simulated, which on this end it has: the whole world ticks
-	# before anything is pulled.[/b] A prop has no rig and leaves these at zero, and zero is a
-	# carrier holding nothing, which is true.
-	if player.weapons != null:
-		ZeeWeaponNet.pull(player.weapons, self)
+	if player != null:
+		PhSeatWire.pull(self)
 
 
-## The server's answer, adopted wholesale. On the owner it is the rewind half of
-## reconciliation and the predictor replays every unacknowledged command on top.
+## The server's answer, adopted wholesale: on the owner the rewind half of reconciliation. The node of a predicted
+## player is not moved, because the predictor reads it as what the client is showing.
 func _net_state_applied(tick: int) -> void:
-	if player == null:
-		return
-
-	last_state_tick = tick
-	_forget_the_path()
-	GSFpsNetSync.push(self, player.controller.state)
-	_adopt()
-
-		# NOT the node, on a predicted entity: `receive_snapshot` runs BEFORE the predictor reconciles, which reads the node as "what the client is showing".
-		# Moving it here makes the measured error the whole replay distance, so every snapshot reads as a snap.
-	if identity == null or not identity.is_predicted():
-		player.global_position = player.controller.state.position
+	if player != null:
+		PhSeatWire.applied(self, tick)
 
 
-## A teleport is not a movement, so the interpolator must not draw one.
-## The server counts the times it PUT this player somewhere (`PhPlayer.place_at`); a mirror seeing it change drops the interpolator's track before the new snapshot is added,
-## or a round start would show a body sweeping across the map. Not on the predicted entity: nothing interpolates that.
-func _forget_the_path() -> void:
-	if identity == null or identity.is_authoritative or identity.is_predicted():
-		_seen_warp = net_warp
-		return
-
-	if _seen_warp >= 0 and net_warp != _seen_warp and bridge != null:
-		var manager: Variant = bridge.get(&"net")
-		if manager is GSNetManager and (manager as GSNetManager).interpolator != null:
-			(manager as GSNetManager).interpolator.forget(identity.net_id)
-
-	_seen_warp = net_warp
-
-
-## Every frame on a remote player. Without this the interpolator's work sits in a property
-## nothing reads and a remote player moves in snapshot-sized steps.
+## Every frame on a remote player.
 func _net_interpolated(_tick: int) -> void:
-	if player == null:
-		return
-
-	GSFpsNetSync.push(self, player.controller.state)
-	player.global_position = player.controller.state.position
-
-
-## The game half of a snapshot, on a mirror: what the server decided about this player.
-func _adopt() -> void:
-	if player == null or identity == null or identity.is_authoritative:
-		return
-
-	if player.health != null:
-		player.health.max_health = maxf(net_max_health, 1.0)
-		player.health.health = net_health
-		player.health.alive = net_health > 0.0
-
-	player.points = net_points
-	player.ping_ms = net_ping
-	player.watching = net_watching
-	player.taunt_meter = net_taunt_meter
-	player.reveal_wait = float(net_reveal_wait)
-
-	player.blinded = net_blind
-	# One flag on the wire for both marks, and which it is beside it: an admin's beacon and the
-	# rule's are drawn in different colours.
-	player.beacon = net_beacon and not net_marked
-	player.marked = net_marked
-	player.flashlight = net_flashlight
-
-	_apply_weapons()
-
-
-## What a watcher does with somebody else's weapon state.
-## A four-bit counter in the snapshot, never an event per shot: an RPC per shot costs a packet each and desynchronises from the state it belongs with, and a missed snapshot plays one flash instead of two.
-## No world model goes to `ZeeWeaponNet.apply` (the figure is built lazily and absent on a server); the answer is written onto the player and `PhPlayer.present_body` hands it over.
-func _apply_weapons() -> void:
-	var answer := ZeeWeaponNet.apply(self, null, _seen_fire_seq)
-	_seen_fire_seq = int(answer["seq"])
-
-	player.mirrored = true
-	player.mirror_slot = net_slot
-	player.mirror_switching = net_switching
-	player.mirror_fired += int(answer["fired"])
-	if int(answer["fired"]) > 0:
-		player.mirror_fire_kind = int(answer["kind"])
-
-	if int(answer["fired"]) > 0:
-		weapon_used.emit(int(answer["fired"]), int(answer["kind"]))
+	if player != null:
+		PhSeatWire.interpolated(self)
