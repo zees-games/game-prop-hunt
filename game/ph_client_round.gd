@@ -2,6 +2,7 @@ extends Node
 
 ## The round-end and scoreboard presentation layer of [PhClient], with the state it shares.
 
+const PhSimHost := preload("ph_sim_host.gd")
 const PhFigure := preload("ph_figure.gd")
 const PhNetBridge := preload("net/ph_net_bridge.gd")
 const PhGame := preload("ph_game.gd")
@@ -41,6 +42,8 @@ var _started_msec: int = Time.get_ticks_msec()
 ## gs-game's client platform: the cover, settings and menu, console, HUD theme, Tab, M, the
 ## pointer and the input block. See [GSGameClient].
 var platform: GSGameClient = null
+## The solo server process, null when this client is its own authority or on a server.
+var _sim_host: PhSimHost = null
 
 
 func _dress_board() -> void:

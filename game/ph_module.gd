@@ -1,5 +1,6 @@
 extends "ph_module_vote.gd"
 
+const PhSimHost := preload("ph_sim_host.gd")
 const PhAmbience := preload("ph_ambience.gd")
 const PhSpawnEdit := preload("ph_spawn_edit.gd")
 ## The workbench kind of the ambience cvar set (saved to cfg/.../ambience/server.yml).
@@ -388,6 +389,8 @@ func _bind_config(world: PhGame) -> void:
 		return
 	workbench = GSGameWorkbench.new()
 	workbench.name = "Workbench"
+	if PhSimHost.is_server_child():
+		PhSimHost.configure_child_workbench(workbench)
 	workbench.dedicated = DisplayServer.get_name() == "headless"
 	workbench.listen_host_fn = func() -> bool: return DisplayServer.get_name() != "headless"
 	workbench.restart_round_fn = func(_args: Variant) -> GSResult:

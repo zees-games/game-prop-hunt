@@ -70,9 +70,14 @@ var gate: GSLoadGate = null
 func _ready() -> void:
 	# First, before anything can be drawn: the platform puts the loading cover up, held until the
 	# player exists and the camera is current, and finds the link.
+	# Solo's server tick runs in a second process; this client then joins it like any server.
+	var host := PhSimHost.new()
+	if await host.run_client(self, host.server_args(offline_bots, config_file)):
+		return
+	_sim_host = host if host.up else null
 	platform = GSGameClient.new()
 	platform.name = "Platform"
-	platform.force_offline = force_offline
+	PhSimHost.link_client(platform, _sim_host, force_offline)
 	platform.spawned_fn = func() -> bool: return player != null
 	platform.scoreboard_action = PhBindings.SCOREBOARD
 	add_child(platform)
@@ -263,7 +268,7 @@ func _build_netcode() -> GSResult:
 	# Before the seal and in the server's order (after the bridge), or the actions stay local.
 	GSLog.result(CHANNEL, "avatar action message", GSGameAvatarActionMessage.register(net))
 	# The server's order again (after the avatar frame): the remote workbench's frame.
-	workbench_remote = GSGameWorkbenchRemoteClient.attach(net)
+	workbench_remote = PhSimHost.remote_client(net, _sim_host)
 	net.messages.seal()
 
 	_connect_bridge()
