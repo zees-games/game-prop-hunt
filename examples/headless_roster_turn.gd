@@ -76,10 +76,8 @@ func _digest(game: PhGame) -> PackedByteArray:
 	for id: StringName in game.players:
 		var player: PhPlayer = game.players[id]
 		var body: Object = player.controller.state
-		var state: Dictionary = game.bots.call("_state_of", player)
 		rows.append([id, game.sides[id], body.position, body.velocity, body.yaw, body.pitch, player.is_alive(), player.points,
-			player.marked, player.reveal_wait, player.disguise.prop_id, player.disguise.locked, state["mode"], state["spot"],
-			state["hunter_seen_at"], state["hunter_at"], state["doubt"], state["prey"], state["sprint"]])
+			player.marked, player.reveal_wait, player.disguise.prop_id, player.disguise.locked, game.bots.thinking(id)])
 	if game.map != null and game.map.toys != null:
 		for i in game.map.toys.count():
 			rows.append(game.map.toys.toy(i).body.global_transform)
@@ -90,7 +88,7 @@ func _digest(game: PhGame) -> PackedByteArray:
 func _watched(game: PhGame) -> int:
 	var n := 0
 	for player: PhPlayer in game.players_on(PhGame.PROPS):
-		n += 1 if (game.bots.call("_state_of", player)["hunter_at"] as Vector3) != Vector3.INF else 0
+		n += 1 if game.bots.thinking(player.player_id).get("mode", &"") == &"fleeing" else 0
 	return n
 
 

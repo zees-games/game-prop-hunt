@@ -31,20 +31,6 @@ const BESIDE := 0.45
 const KIN_RADIUS := 6.0
 const KIN_FULL := 4
 
-## A hunter's suspicion that starts a test, how long a test fires, and the least gap between two.
-const SUSPECT_AT := 1.0
-const TEST_SECONDS := 1.1
-const TEST_GAP := 4.0
-
-## Metres a hunter weighs furniture within, and the closeness a piece needs to be doubted at all.
-const DOUBT_REACH := 12.0
-
-## Metres within which a heard taunt makes a piece suspicious.
-const TAUNT_NEAR := 5.0
-
-## The target id a test of real furniture engages: no player has it.
-const FURNITURE_TARGET := -7
-
 var game: Node = null
 
 var nav: GSBotNav = GSBotNav.new()
@@ -79,13 +65,11 @@ var _ahead_usable: Array[int] = []
 var _ahead_kin: PackedInt32Array = PackedInt32Array()
 var _ahead_near: PackedInt32Array = PackedInt32Array()
 
-## player id -> the bot's own state.
-var _state: Dictionary = {}
-
 ## Map prop index -> how many others of its kind stand within 3.5 m.
 var _kin_near: PackedInt32Array = PackedInt32Array()
 
-## Taunts heard lately: `[{at, by, t}]`.
+## Taunts heard lately: `[{at, by, t, n}]`, n counting up so a hunter knows which it has heard.
+var _taunt_serial: int = 0
 var _taunts: Array[Dictionary] = []
 
 ## How long the last survey took, milliseconds.
@@ -125,14 +109,13 @@ func stand_ins() -> PhStandIns:
 
 ## A new round: every bot forgets what it was doing.
 func reset() -> void:
-	_state.clear()
 	_taunts.clear()
 	tests_on_props = 0
 	tests_on_furniture = 0
 
 
-func forget(player_id: StringName) -> void:
-	_state.erase(player_id)
+func forget(_player_id: StringName) -> void:
+	pass
 
 
 ## A taunt was played: every hunter within earshot hears where.
@@ -141,7 +124,8 @@ func on_taunted(player_id: StringName) -> void:
 	if not players.has(player_id):
 		return
 	var who: PhPlayer = players[player_id]
-	_taunts.append({"at": who.controller.state.position, "by": player_id, "t": now()})
+	_taunt_serial += 1
+	_taunts.append({"at": who.controller.state.position, "by": player_id, "t": now(), "n": _taunt_serial})
 
 
 

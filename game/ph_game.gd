@@ -1841,19 +1841,9 @@ func _on_taunted_for_bots(id: StringName, _taunt_id: StringName, _forced: bool) 
 	bots.on_taunted(id)
 
 
-func _bot_aim_of(player: PhPlayer) -> GSBotAim:
-	return bots.aim_of(player)
-
-
 ## The game clock in seconds, for the bots' aim.
 func _bot_now() -> float:
 	return float(_tick) / float(maxi(tick_rate, 1))
-
-
-## Aims a stand-in hunter at [param at] (target [param id]) and says whether it fires this tick.
-## See [code]PhBots.shoot[/code].
-func _bot_shoot(player: PhPlayer, command: GSFpsCommand, id: int, at: Vector3, velocity: Vector3) -> bool:
-	return bots.shoot(player, command, id, at, velocity)
 
 
 func _clear_between(from: Vector3, to: Vector3, furniture: bool = false) -> bool:

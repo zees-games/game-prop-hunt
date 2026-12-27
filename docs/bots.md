@@ -59,7 +59,7 @@ The suite plays 96 rounds by default (twelve a map over eight maps, 13 minutes o
 
 ## What runs in gs-sim
 
-With gs-sim installed, the hunter's scan (`ph_native_seek`), the walk along a path and its stuck test (`ph_native_walk`, `GSSimStandInLegs`), and a prop's watch for hunters and pick of a place (`ph_native_hide`, `GSSimStandIns`) are native. Each has the script beside it, used without the library, with the switch off, or when a subclass overrides one of the methods the native path replaces.
+The stand-ins' thinking is gs-sim's `GSSimPropMinds` (its `prophunt/` directory), one call a tick for all of them: a prop's watch, hiding, settling and flight, a hunter's sight, doubt, tests, taunts, search, walking and aim. The library is required and there is no switch. `game/ph_bots.gd` answers what gs-sim asks back a few times a round: a place to hide, the disguise, where to look next. A game script's own `_hide`, `_seek` or `_los` still runs in place of gs-sim's. A standing-still meter is read every eighth tick.
 
 ## Looking at it
 

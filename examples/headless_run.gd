@@ -953,27 +953,16 @@ func _test_bots() -> void:
 	await _step(game, TICK_RATE * 6)
 	_check(game.phase == PhGame.Phase.SEEK or game.phase == PhGame.Phase.IDLE, "and the round goes on without anybody at the keyboard")
 
-	# A stand-in hunter's shot is gs-bot's GSBotAim: turned onto the prop at bot_turn_rate,
-	# fired only bot_reaction after it first saw it. Driven through the game's own _bot_shoot.
+	# A stand-in hunter turns no faster than bot_turn_rate, whatever it looks at.
 	var hunter: PhPlayer = game.players_on(PhGame.HUNTERS)[0] if not game.players_on(PhGame.HUNTERS).is_empty() else null
-	var profile := GSBotSettings.of(game).profile
 	if hunter != null:
-		var eye := hunter.eye_position()
-		var behind := eye + Vector3(-8.0, -0.4, 6.0)
-		var first := -1.0
+		var limit := GSBotSettings.of(game).profile.turn_rate
 		var fastest := 0.0
-		var command := GSFpsCommand.new()
-		command.yaw = hunter.controller.state.yaw
-		var start: float = game._bot_now()
 		for i in range(TICK_RATE * 2):
-			var before := command.yaw
-			game._bot_aim_of(hunter).view_from(command.yaw, command.pitch)
-			if game._bot_shoot(hunter, command, 424242, behind, Vector3.ZERO) and first < 0.0:
-				first = game._bot_now() - start
-			fastest = maxf(fastest, absf(wrapf(command.yaw - before, -180.0, 180.0)) * TICK_RATE)
-			game._tick += 1
-		_check(first >= profile.reaction * 0.85 and fastest <= profile.turn_rate * 1.02,
-			"a stand-in hunter turns at bot_turn_rate and fires only after bot_reaction (first shot %.2f s, %.0f deg/s)" % [first, fastest])
+			var before := hunter.controller.state.yaw
+			await _step(game, 1)
+			fastest = maxf(fastest, absf(wrapf(hunter.controller.state.yaw - before, -180.0, 180.0)) * TICK_RATE)
+		_check(fastest <= limit * 1.02, "a stand-in hunter turns within bot_turn_rate (%.0f deg/s)" % fastest)
 	else:
 		_check(false, "a stand-in hunter to aim with")
 

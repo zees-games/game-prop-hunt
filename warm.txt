@@ -721,8 +721,6 @@ game/ph_audio.gd
 game/ph_avatars.gd
 game/ph_bindings.gd
 game/ph_bots.gd
-game/ph_bots_doubt.gd
-game/ph_bots_seek.gd
 game/ph_bots_survey.gd
 game/ph_break_fx.gd
 game/ph_catalogue.gd
