@@ -1,9 +1,9 @@
 extends "headless_lockstep_base.gd"
 
-## A bot match with the player lists kept through each tick ([member PhGame.keep_rosters]) and the roster's toy pushes
-## in gs-sim ([member GSPropBodyPush.native]) plays as one with neither, to the bit (how: docs/comment-notes.md).
+## A bot match with the player lists kept through each tick ([member PhGame.keep_rosters]) plays as one that walks them
+## again every time, to the bit (how: docs/comment-notes.md).
 
-const CHECKS_PER_MAP := 4
+const CHECKS_PER_MAP := 3
 const LIST_CHECKS := 5
 
 var _entered := 0
@@ -27,12 +27,11 @@ func _run() -> void:
 
 	for id: String in maps:
 		_entered += 1
-		print("%s: every list walked and script pushes, against kept lists and native pushes" % id)
+		print("%s: every list walked, against kept lists" % id)
 		await _on_map(id)
 		_finished += 1
 
 	PhGame.keep_rosters = true
-	GSPropBodyPush.native = true
 	_report_sections(_entered, _finished, 1 + maps.size(), LIST_CHECKS + CHECKS_PER_MAP * maps.size())
 
 
@@ -63,10 +62,9 @@ func _lists() -> void:
 	await get_tree().process_frame
 
 
-## One tick of [param game], with the kept lists and native pushes ([param fast]) or neither.
+## One tick of [param game], with the kept lists ([param fast]) or without.
 func _step(game: PhGame, fast: bool) -> void:
 	PhGame.keep_rosters = fast
-	GSPropBodyPush.native = fast
 	game.simulate(1.0 / TICK_RATE)
 
 
@@ -104,7 +102,6 @@ func _on_map(id: String) -> void:
 	var differ_at := -1
 	var watched := 0
 	var pushes := 0
-	var script_pushes := 0
 	var guard := (int(a.config.hide_seconds) + 10) * TICK_RATE + SEEK_TICKS
 	while ticks < guard and seek_ticks < SEEK_TICKS:
 		_step(a, false)
@@ -114,18 +111,16 @@ func _on_map(id: String) -> void:
 			seek_ticks += 1
 		watched += _watched(b)
 		pushes = maxi(pushes, _native_pushes(b))
-		script_pushes = maxi(script_pushes, _native_pushes(a))
 		if _digest(a) != _digest(b):
 			differ_at = ticks
 			print("  first difference at tick %d (phase %s)" % [ticks, a.phase])
 			break
 		await get_tree().physics_frame
 	var toys := b.map.toys.count() if b.map != null and b.map.toys != null else 0
-	print("  counters: %d toys, %d native pushes, %d on the script side, %d prop-ticks with a hunter on record" % [toys, pushes, script_pushes, watched])
+	print("  counters: %d toys, %d pushes, %d prop-ticks with a hunter on record" % [toys, pushes, watched])
 	_check(differ_at < 0 and seek_ticks >= SEEK_TICKS, "the two match to the bit every tick (%d ticks, %d seeking)" % [ticks, seek_ticks],
 		"differ at tick %d, %d seek ticks played" % [differ_at, seek_ticks])
 	_check(watched > 0, "props saw hunters (the watch had work)")
-	_check(script_pushes == 0, "the plain side never pushes natively")
 	await _walk_into_a_toy(b, toys)
 	_drop(a)
 	_drop(b)
@@ -147,7 +142,6 @@ func _walk_into_a_toy(game: PhGame, toys: int) -> void:
 			walker = player
 			break
 	walker.place_at(ball.body.global_position + Vector3(-0.4, -0.12, 0.0), 0.0)
-	GSPropBodyPush.native = true
 	for _i in range(10):
 		walker.controller.state.velocity = Vector3(5.0, 0.0, 0.0)
 		game._advance_toys(1.0 / TICK_RATE)

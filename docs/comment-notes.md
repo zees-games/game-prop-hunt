@@ -4,7 +4,7 @@ The longer reasoning that used to sit above code in the files below, kept here w
 
 ## `examples/headless_roster_turn.gd`
 
-- A tick with the player lists kept and the toys pushed natively plays exactly as one without. Two seeded servers of the same round in lockstep, each in its own physics world: one walks every player for every `players_on` and pushes toys in script, the other keeps the lists for the tick and hands the whole roster to gs-props' `push_all`. Bodies, disguises, points, the stand-ins' memory and every toy's place must match every tick. The counters line prints how many pushes gs-sim gave.
+- A tick with the player lists kept plays exactly as one without. Two seeded servers of the same round in lockstep, each in its own physics world: one walks every player for every `players_on`, the other keeps the lists for the tick. Bodies, disguises, points, the stand-ins' memory and every toy's place must match every tick. The counters line prints how many pushes gs-sim gave.
 
 ## `game/ph_config.gd`
 
