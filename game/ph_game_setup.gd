@@ -75,6 +75,9 @@ var _lights_asked: bool = false
 @export var draw_world: bool = false
 
 
+static var _who: RefCounted = GSNativeHooks.make(&"GSSimSides", "nobody is counted on a side")
+
+
 ## The gravity the movement is tuned against, on this world's own physics SPACE: a project
 ## setting does not travel with a delivered pack.
 func _apply_gravity() -> void:
@@ -236,9 +239,8 @@ func players_on(side: int) -> Array[PhPlayer]:
 		out.assign(_rosters[side])
 		return out
 
-	for id: StringName in players:
-		if int(sides.get(id, 0)) == side:
-			out.append(players[id])
+	if _who != null:
+		out.assign(_who.on(players, sides, side))
 
 	if _rosters_kept:
 		var kept: Array[PhPlayer] = []  # perf-lint: allow alloc once a side and tick
