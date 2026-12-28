@@ -1462,13 +1462,13 @@ func _advance_weapons() -> void:
 
 	weapon_layer.tick()
 
-	for id: StringName in players:
-		var player: PhPlayer = players[id]
+	var all := _tick_of_all()
+	if all == null:
+		return
 
-		if player.weapons == null or not player.is_alive() or player.watching:
-			continue
-
-		var outcome := player.weapons.simulate_tick(weapon_command_for(player), _tick)
+	for player: PhPlayer in all.triggers(players):
+		var command := weapon_command_for(player) if _own_command else player.weapon_command
+		var outcome := player.weapons.simulate_tick(command, _tick)
 
 		for shot in outcome.shots:
 			shot.attacker = player.entity_id
@@ -1638,19 +1638,10 @@ func _now() -> float:
 	return float(_tick) / float(maxi(tick_rate, 1))
 
 
-## Everybody's movement tick: one native call ([PhRows]), or player by player where the rows are not to be had.
-# hot-script: the walk is GSSimRosterLanes.run; the loop below is the one older pins already ran
+## Everybody's movement tick: one native call ([PhRows]).
 func _walk_players(delta: float) -> void:
-	if config.native_walk and delta > 0.0 and _rows.ready(players):
+	if delta > 0.0 and _rows.ready(players):
 		_rows.tick(_tick, delta)
-		return
-
-	for id: StringName in players:
-		var player: PhPlayer = players[id]
-
-		if player.is_alive() and not player.watching:
-			player.simulate(_tick, delta)
-			player.refit()
 
 
 func _step(delta: float) -> void:

@@ -64,6 +64,8 @@ static var keep_rosters: bool = true
 var _rosters: Dictionary[int, Array] = {}
 var _rosters_kept: bool = false
 var _all: Object = null
+## A subclass wrote its own [method weapon_command_for].
+var _own_command: bool = GSNativeHooks.overridden(self, load(PhPaths.rebase("res://game/ph_game.gd")) as Script, ["weapon_command_for"], "the hunters' buttons")
 var _all_asked: bool = false
 var _lights: Object = null
 var _lights_asked: bool = false
@@ -297,20 +299,10 @@ func map_rows() -> Array:
 
 
 func weapon_command_for(player: PhPlayer) -> GSWeaponCommand:
-	var command := GSWeaponCommand.new()
-	var pending := player.controller.current_command
-
-	if pending == null:
-		return command
-
-	command.set_button(GSWeaponCommand.BUTTON_ATTACK, pending.is_pressed(GSFpsCommand.BUTTON_USER_0))
-	command.set_button(GSWeaponCommand.BUTTON_ALT, pending.is_pressed(GSFpsCommand.BUTTON_USER_1))
-	command.set_button(GSWeaponCommand.BUTTON_RELOAD, pending.is_pressed(GSFpsCommand.BUTTON_USER_2))
-	command.set_button(GSWeaponCommand.BUTTON_AIM, player.aiming)
-	command.yaw = pending.yaw
-	command.pitch = pending.pitch
-	command.slot = player.wanted_slot
-	return command
+	var all := _tick_of_all()
+	if all != null:
+		all.command(player)
+	return player.weapon_command
 
 
 ## Everybody against the map's toys, after they moved: a walk into a barrel or a ball

@@ -115,6 +115,10 @@ var prop_model: Node3D = null
 var death: GSPlayerDeath = null
 var _drawn_prop: StringName = &""
 
+## The buttons their gun is run with this tick, and last tick's: the two take turns (`GSSimPropTick.triggers`).
+var weapon_command := GSWeaponCommand.new()
+var weapon_command_last := GSWeaponCommand.new()
+
 ## Which weapon slot they have asked for, from this game's input message.
 var wanted_slot: int = 0
 

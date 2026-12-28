@@ -2,15 +2,13 @@ extends RefCounted
 
 ## The players' movement tick as one native loop: gs-player-controller's roster rows (its API 88), one row a player.
 ## An aimed weapon slows its row; a loose disguise is fitted after everybody has moved ([method PhPlayer.refit]).
-## [method ready] is false on an older addon or without the native class: the game then ticks each player itself.
+## [method ready] is false without the addon's rows or gs-sim: nobody moves then.
 
 const PhPlayer := preload("ph_player.gd")
 const ROSTER_ROWS := "res://addons/gs_player_controller/fp/nodes/gs_fps_roster_rows.gd"
-## The rows' `After` values.
-const AFTER_NEVER := 0
-const AFTER_ALWAYS := 1
 
 var _rows: RefCounted = null
+var _step: RefCounted = GSNativeHooks.make(&"GSSimRosterStep", "nobody moves")
 var _seated: Array[PhPlayer] = []
 var _stale := true
 
@@ -29,7 +27,7 @@ func reseat() -> void:
 ## Whether [method tick] may run for [param players] now.
 # hot-script: one question to the addon a tick, no loop over players
 func ready(players: Dictionary) -> bool:  # perf-lint: allow untyped_array the game's own table
-	if _rows == null:
+	if _rows == null or _step == null:
 		return false
 	if _stale:
 		_seat(players)
@@ -50,20 +48,13 @@ func _seat(players: Dictionary) -> void:  # perf-lint: allow untyped_array the g
 	_rows.call(&"set_rows", controllers, nodes)  # perf-lint: allow dynamic_call an addon script older pins lack; once per join
 
 
-## Ticks everybody alive and in play: commands, one native call for the movement, then the disguises' hitboxes.
-# hot-script: gathers the game's own state (keys, aim, disguise) into columns; the walk is GSSimRosterLanes.run
+## Ticks everybody alive and in play: GSSimRosterStep.props gathers who moves, at what pace and whose hitboxes follow,
+## one native call walks them, then the loose disguises' hitboxes are fitted.
 func tick(tick_number: int, delta: float) -> void:
-	var on := PackedByteArray()
-	var scales := PackedFloat64Array()
-	var after := PackedByteArray()
-	for player in _seated:
-		var moves := player.is_alive() and not player.watching and player.before_tick(delta)
-		on.append(int(moves))
-		scales.append(player.aim_scale() if moves else 1.0)
-		after.append(AFTER_ALWAYS if player.is_disguised() and not player.disguise.locked else AFTER_NEVER)
-	_rows.set(&"on", on)  # perf-lint: allow dynamic_call one column for everybody, once a tick
-	_rows.set(&"scales", scales)  # perf-lint: allow dynamic_call one column for everybody, once a tick
-	_rows.set(&"after_rows", after)  # perf-lint: allow dynamic_call one column for everybody, once a tick
+	var gathered: Array = _step.props(_seated, delta)
+	_rows.on = gathered[0]
+	_rows.scales = gathered[1]
+	_rows.after_rows = gathered[2]
 
 	var due: PackedInt64Array = _rows.call(&"tick", tick_number, delta)  # perf-lint: allow dynamic_call an addon script older pins lack; once a tick
 	for row in due:
