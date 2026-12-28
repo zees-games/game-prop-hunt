@@ -1,5 +1,6 @@
 extends "ph_game_setup.gd"
 
+const PhRoundFrame := preload("ph_round_frame.gd")
 const PhMapDoc := preload("ph_map_doc.gd")
 const PhProps := preload("ph_props.gd")
 const PhRules := preload("ph_rules.gd")
@@ -27,10 +28,7 @@ const NET_SNAPSHOT_RATE := 30
 ## How far a position may be from the origin, in metres, on the wire. Both ends read it here.
 const NET_WORLD_EXTENT := 512.0
 
-const TEAM_COLOURS: Array[Color] = [
-	Color(0.30, 0.58, 0.96),
-	Color(0.97, 0.56, 0.16),
-]
+const TEAM_COLOURS: Array[Color] = PhRoundFrame.TEAM_COLOURS
 
 const TEAM_NAMES: Array[String] = ["Props", "Hunters"]
 

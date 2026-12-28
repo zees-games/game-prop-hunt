@@ -1,5 +1,6 @@
 extends "ph_client_settings.gd"
 
+const PhRoundFrame := preload("ph_round_frame.gd")
 const KillPovView := preload("ph_kill_pov_view.gd")
 const PhBreakFx := preload("ph_break_fx.gd")
 const PhServices := preload("ph_services.gd")
@@ -847,7 +848,7 @@ func _build_killcam() -> void:
 	killcam.name = "RoundKillcam"
 	killcam.players_fn = func() -> Array: return game.players.values() if game != null else []
 	killcam.player_for_fn = func(key: StringName) -> Variant: return game.players.get(key) if game != null else null
-	killcam.feet_fn = func(p: PhPlayer) -> Vector3: return drawn_position(p, net != null and net.is_running() and p != player)
+	killcam.shot_fn = _killcam_shot
 	killcam.colour_fn = func(p: PhPlayer) -> Color: return game.side_colour(game.team_of(p.player_id))
 	killcam.seconds_fn = func() -> float: return _killcam_sec if _killcam_sec >= 0.0 else game.config.killcam_seconds
 	killcam.camera_mode_fn = func() -> int: return _killcam_camera
@@ -1459,26 +1460,16 @@ static func present_frame(
 	if p_game == null:
 		return 0
 
-	var shown := 0
 	var period := p_game.config.beacon_period if p_game.config != null else 2.0
+	var native := PhRoundFrame.native()
 
-	for key: StringName in p_game.players:
-		var body: PhPlayer = p_game.players[key]
+	if native == null:
+		return 0
 
-		if body == null or not is_instance_valid(body) or not body.is_inside_tree():
-			continue
-
-		var mine := body == own
-		var at := drawn_position(body, networked and not mine)
-		var colour := p_game.side_colour(p_game.team_of(key))
-		var hidden := (mine and first_person) or body == watched
-
-		if body.present_body(hidden, at, colour, _figures):
-			shown += 1
-
-		var _pinged := body.present_beacon(delta, at, mine and first_person, period)
-	var _posed := _figures.flush()
-	return shown
+	# perf-lint: allow dynamic_call the library is optional
+	return native.call(
+		&"frame", p_game.players.values(), p_game.sides, own, watched, networked, first_person, delta, period, _figures
+	)
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -1671,12 +1662,11 @@ func _present_flashlights(delta: float) -> void:
 
 	flash_crowd.set_viewer(camera.global_position)
 
-	for key: Variant in game.players:
-		var other: PhPlayer = game.players[key]
-		var shown := other.flashlight and other.is_alive() and not other.watching and (other != player or not own_eye)
-		flash_crowd.set_lit(key, shown)
-		if shown:
-			flash_crowd.place(key, other.eye_position(), other.aim_direction())
+	var native := PhRoundFrame.native()
+
+	if native != null:
+		# perf-lint: allow dynamic_call the library is optional
+		native.call(&"lights", game.players, player, own_eye, true, flash_crowd)
 
 	_flash_retain -= delta
 	if _flash_retain <= 0.0:
@@ -1729,3 +1719,14 @@ func describe() -> Dictionary:
 func _toy_sound(id: StringName, at: Vector3, strength: float) -> void:
 	if audio != null:
 		var _played := audio.on_toy(id, at, strength)
+
+
+## One recorded frame of everybody, for the killcam.
+func _killcam_shot() -> Dictionary:
+	var native := PhRoundFrame.native()
+
+	if native == null or game == null:
+		return {}
+
+	# perf-lint: allow dynamic_call the library is optional
+	return native.call(&"shot", game.players.values(), net != null and net.is_running(), player)

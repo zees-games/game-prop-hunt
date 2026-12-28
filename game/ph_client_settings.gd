@@ -372,13 +372,6 @@ func _look_position(row: Dictionary) -> Variant:
 	return null
 
 
-static func drawn_position(body: PhPlayer, remote: bool) -> Vector3:
-	if remote or body.controller == null:
-		return body.global_position
-
-	return body.controller.render_state().position
-
-
 ## The hunter's own body's arms hold the drawn gun (gs-player-char's GSHeldViewArms, API 64), in place of the
 ## view model's placeholder arms. Loaded by path, so an older shell keeps the placeholder.
 func _attach_held_arms(camera: Camera3D) -> void:
@@ -395,7 +388,6 @@ func _present_held_arms(show: bool, speed: float, delta: float) -> void:
 	if _held_arms == null or not is_instance_valid(_held_arms):
 		return
 	_held_arms.call(&"present", show, speed, delta)  # perf-lint: allow dynamic_call gs-player-char 64 API, loaded by path for older shells
-
 
 
 func _drop_held_arms() -> void:
