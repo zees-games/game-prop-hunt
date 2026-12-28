@@ -298,7 +298,7 @@ game/ph_client.gd::_place_camera::hot_gdscript	36
 game/ph_client.gd::_pointer_ours::hot_gdscript	1
 game/ph_client.gd::_present_aim::hot_gdscript	6
 game/ph_client.gd::_present_effects::hot_gdscript	7
-game/ph_client.gd::_present_flashlights::hot_gdscript	28
+game/ph_client.gd::_present_flashlights::hot_gdscript	9
 game/ph_client.gd::_present_hide::hot_gdscript	8
 game/ph_client.gd::_process::hot_gdscript	29
 game/ph_client.gd::_prop_acts::hot_gdscript	1

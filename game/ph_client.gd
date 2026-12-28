@@ -45,7 +45,8 @@ var third_person: bool = false
 var flash: GSFlashlight = null
 var flash_crowd: GSFlashlightCrowd = null
 var _flash_msec := -100000
-var _flash_retain := 0.0
+## gs-sim's `GSSimEyeLight`: our own light follows the server, and players who left lose theirs.
+var _eye_light: RefCounted = GSNativeHooks.make(&"GSSimEyeLight", "the flashlight does not follow the server")
 
 ## Whether the player chose the view with F5 this round, which the side then leaves alone.
 var _view_chosen: bool = false
@@ -1250,7 +1251,7 @@ func _present_hide() -> void:
 
 
 func _present_effects(delta: float) -> void:
-	_present_flashlights(delta)
+	_present_flashlights()
 	if audio != null:
 		audio.listen_from(camera.global_position)
 		audio.keep_walkers(game.players.values())
@@ -1636,54 +1637,36 @@ func _flash_audio_ref() -> GSNodeRef:
 
 
 ## The light on the eye follows the server's state (but not for 0.4 s after our own switch); everybody else's beam, and ours when the camera is not our eye, comes from the crowd.
-func _present_flashlights(delta: float) -> void:
-	var cfg := game.flashlight_conf()
-	var map_id := game.map_id_str()
-
-	if flash == null or not is_instance_valid(flash):
-		_make_flash(cfg)
-
-	flash.allowed = GSFlashlightRules.allowed_on(cfg, map_id)
-
-	if flash_crowd == null:
-		flash_crowd = GSFlashlightCrowd.new()
-		flash_crowd.name = "Flashlights"
-		flash_crowd.config = cfg
-		flash_crowd.audio = _flash_audio_ref()
-		add_child(flash_crowd)
+func _present_flashlights() -> void:
+	if flash == null or not is_instance_valid(flash) or flash_crowd == null:
+		_make_flashlights()
 
 	var own_eye := not third_person and not is_spectating()
-	var lit := player.flashlight and player.is_alive() and not player.watching
-
-	if own_eye and Time.get_ticks_msec() - _flash_msec > 400:
-		flash.apply_state({"on": lit})
-	elif not own_eye:
-		flash.apply_state({"on": false})
-
-	flash_crowd.set_viewer(camera.global_position)
-
+	if _eye_light != null:
+		var _allowed: bool = _eye_light.step(flash, flash_crowd, player, game.players, camera, own_eye, game.map_id_str(), _flash_msec)
 	var native := PhRoundFrame.native()
-
 	if native != null:
 		# perf-lint: allow dynamic_call the library is optional
 		native.call(&"lights", game.players, player, own_eye, true, flash_crowd)
 
-	_flash_retain -= delta
-	if _flash_retain <= 0.0:
-		_flash_retain = 2.0
-		flash_crowd.retain(game.players.keys())
 
-
-func _make_flash(cfg: GSFlashlightConfig) -> void:
-	flash = GSFlashlight.new()
-	flash.name = "Flashlight"
-	flash.config = cfg
-	flash.handle_input = false
-	flash.authoritative = false
-	flash.audio = _flash_audio_ref()
-	if not flash.switch_requested.is_connected(_on_flash_switch):
+## The light on the eye and the crowd that draws everybody else's, whichever is missing.
+func _make_flashlights() -> void:
+	if flash == null or not is_instance_valid(flash):
+		flash = GSFlashlight.new()
+		flash.name = "Flashlight"
+		flash.config = game.flashlight_conf()
+		flash.handle_input = false
+		flash.authoritative = false
+		flash.audio = _flash_audio_ref()
 		flash.switch_requested.connect(_on_flash_switch)
-	camera.add_child(flash)
+		camera.add_child(flash)
+	if flash_crowd == null:
+		flash_crowd = GSFlashlightCrowd.new()
+		flash_crowd.name = "Flashlights"
+		flash_crowd.config = game.flashlight_conf()
+		flash_crowd.audio = _flash_audio_ref()
+		add_child(flash_crowd)
 
 
 ## Our own switch: shown at once, asked of the server (or done here, offline).
