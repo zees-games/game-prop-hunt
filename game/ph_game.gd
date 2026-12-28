@@ -970,24 +970,6 @@ func _set_phase(to: int) -> void:
 	GSLog.debug(CHANNEL, "the round changed phase", {"phase": Phase.keys()[to]})
 
 
-func _advance_phase(delta: float) -> void:
-	if phase == Phase.IDLE:
-		return
-
-	phase_elapsed += delta
-
-	match phase:
-		Phase.HIDE:
-			if phase_elapsed >= hide_limit():
-				seek_elapsed = 0.0
-				_set_phase(Phase.SEEK)
-			else:
-				_check_round(false)
-		Phase.SEEK:
-			seek_elapsed += delta
-			_check_round(true)
-
-
 ## Rounds still to play on this map, this one included. 1 is the last.
 func rounds_left_on_map() -> int:
 	return maxi(config.rounds_per_map - _rounds_on_map, 1)
@@ -1005,25 +987,14 @@ func round_limit() -> float:
 	return minf(asked, config.round_seconds) if asked > 0.0 else config.round_seconds
 
 
+## The phase clock and the round check, which run every tick, are gs-sim's.
+static var _clock: RefCounted = GSNativeHooks.make(&"GSSimRoundClock", "no round moves on")
+
+
 ## Last side standing, or the clock. [param seeking] is whether the clock counts yet.
 func _check_round(seeking: bool) -> void:
-	var props_left := alive_on(PROPS)
-	var hunters_left := alive_on(HUNTERS)
-
-	if props_left == 0 and hunters_left == 0:
-		_decide(0, "nobody is left")
-	elif props_left == 0:
-		_decide(HUNTERS, "the hunters found every prop")
-	elif hunters_left == 0:
-		_decide(PROPS, "the hunters are gone" if players_on(HUNTERS).size() > 0 else "nobody was hunting")
-	elif seeking and seek_elapsed >= round_limit():
-		match config.timeout_winner:
-			PROPS:
-				_decide(PROPS, "time: the props stayed hidden")
-			HUNTERS:
-				_decide(HUNTERS, "time: the hunters hold the house")
-			_:
-				_decide(0, "time")
+	if _clock != null:
+		_clock.prop_hunt_check(self, seeking)
 
 
 ## The intermission is the pause plus the killcam the clients play inside it, so the server never waits on one.
@@ -1645,7 +1616,8 @@ func _walk_players(delta: float) -> void:
 
 
 func _step(delta: float) -> void:
-	_advance_phase(delta)
+	if _clock != null:
+		_clock.prop_hunt(self, delta)
 	_run_pending_hide()
 	_drive_bots()
 
