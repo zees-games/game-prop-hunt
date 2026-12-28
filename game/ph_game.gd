@@ -617,14 +617,8 @@ func alive_on(side: int) -> int:
 			return remote_props
 		if side == HUNTERS and remote_hunters >= 0:
 			return remote_hunters
-
-	var total := 0
-
-	for player in players_on(side):
-		if player.is_alive() and not player.watching:
-			total += 1
-
-	return total
+	var all := _tick_of_all()
+	return int(all.call(&"left", players, sides, side)) if all != null else 0  # perf-lint: allow dynamic_call (gs-sim is asked by name; one call a tick)
 
 
 func sides_are_playable() -> bool:
@@ -1331,16 +1325,10 @@ func flashlight_conf() -> GSFlashlightConfig:
 
 ## A new map sets everybody's light by the map (dark ones start lit). Server side.
 func _advance_flashlights() -> void:
-	if not authoritative:
+	var lights := _lights_of_all()
+	if not authoritative or lights == null or not lights.call(&"unlit", players, false):  # perf-lint: allow dynamic_call (gs-sim is asked by name; one call a tick)
 		return
-
-	var cfg := flashlight_conf()
-	var map_id := map_id_str()
-
-	for player: PhPlayer in players.values():
-		if not player.flashlight_ready:
-			player.flashlight_ready = true
-			player.flashlight = PhFlashlight.starts_on(cfg, map_id, map_doc)
+	lights.call(&"light", players, PhFlashlight.starts_on(flashlight_conf(), map_id_str(), map_doc))  # perf-lint: allow dynamic_call (on a new map or a new player)
 
 
 ## The map document's id as a string, (ids are strings).
@@ -1398,62 +1386,45 @@ func taunt(id: StringName, taunt_id: StringName = &"") -> bool:
 
 ## Every prop standing still too long, made to taunt; and the meter on the way there.
 func _advance_taunts() -> void:
-	if taunts == null or phase != Phase.SEEK:
+	var all := _tick_of_all()
+	if taunts == null or phase != Phase.SEEK or all == null:
 		return
-
 	var now := _now()
-
-	for player in players_on(PROPS):
-		if not player.is_alive() or player.watching:
+	var due: Array = all.call(&"taunts", players, sides, PROPS, taunts, now, config.show_taunt_meter)  # perf-lint: allow dynamic_call untyped_array (gs-sim is asked by name; one call a tick)
+	for id: StringName in due:
+		var player: PhPlayer = players[id]
+		var played := taunts.taunt(id, now, &"", true, _tick + int(player.entity_id % 997))
+		if played.is_empty():
 			continue
-
-		taunts.observe(player.player_id, player.controller.state.position, now)
-		player.taunt_meter = taunts.meter(player.player_id, now) if config.show_taunt_meter else 0.0
-
-		if taunts.due(player.player_id, now):
-			var played := taunts.taunt(player.player_id, now, &"", true, _tick + int(player.entity_id % 997))
-
-			if played.is_empty():
-				continue
-
-			player.points += int(played["points"])
-			player.taunting_id = played["id"]
-
-			if progress != null:
-				progress.on_taunted(player.player_id, true)
-
-			taunted.emit(player.player_id, played["id"], true)
+		player.points += int(played["points"])
+		player.taunting_id = StringName(str(played["id"]))
+		if progress != null:
+			progress.on_taunted(id, true)
+		taunted.emit(id, player.taunting_id, true)
 
 
 ## The points a prop earns while showing their own face.
 func _advance_reveals(delta: float) -> void:
-	for player in players_on(PROPS):
-		var disguised := player.is_disguised()
-		player.reveal_wait = maxf(player.reveal_ready_at - _now(), 0.0) if disguised else 0.0
-
-		if player.set_aside == null or disguised or not player.is_alive():
-			continue
-
-		var cap := rules.reveal_paid_seconds
-		var before := player.reveal_paid
-		player.reveal_paid = before + delta if cap <= 0.0 else minf(before + delta, cap)
-		var whole := int(floor(player.reveal_paid)) - int(floor(before))
-
-		if whole > 0:
-			player.points += int(round(float(whole) * rules.reveal_points_per_second))
+	var all := _tick_of_all()
+	if all != null:
+		var pay := Vector2(rules.reveal_paid_seconds, rules.reveal_points_per_second)
+		all.call(&"reveals", players, sides, PROPS, _now(), delta, pay)  # perf-lint: allow dynamic_call (gs-sim is asked by name; one call a tick)
 
 
 ## The last props given away: everybody still hidden is marked once few enough are left or
 ## little enough time is.
 func _advance_beacons() -> void:
-	var props_left := alive_on(PROPS)
-	var on := phase == Phase.SEEK and props_left > 0 and (
-		(config.beacon_props_left > 0 and props_left <= config.beacon_props_left)
-		or (config.beacon_seconds_left > 0.0 and round_limit() - seek_elapsed <= config.beacon_seconds_left)
-	)
-
-	for player in players_on(PROPS):
-		player.marked = on and player.is_alive() and not player.watching
+	var all := _tick_of_all()
+	if all == null:
+		return
+	var live := phase == Phase.SEEK
+	var late := config.beacon_seconds_left > 0.0 and round_limit() - seek_elapsed <= config.beacon_seconds_left
+	var few := config.beacon_props_left
+	if not authoritative and remote_props >= 0:  # a client knows the count, not everybody it counts
+		live = live and remote_props > 0
+		late = late or (few > 0 and remote_props <= few)
+		few = 0
+	all.call(&"beacons", players, sides, PROPS, live, late, few)  # perf-lint: allow dynamic_call (gs-sim is asked by name; one call a tick)
 
 
 ## A ray from [param player]'s eyes along their aim: the prop it reaches within [param reach],
@@ -1716,23 +1687,19 @@ func _step(delta: float) -> void:
 ## Somebody below the map is out. A height test, not a trigger volume: something falling fast
 ## crosses a thin trigger between two ticks without ever being inside it.
 func _watch_world() -> void:
-	if map == null or map.doc.is_empty() or phase == Phase.IDLE:
+	var all := _tick_of_all()
+	if all == null or map == null or map.doc.is_empty() or phase == Phase.IDLE:
 		return
-
-	for id: StringName in players:
-		var player: PhPlayer = players[id]
-
+	var fallen: Array = all.call(&"fallen", players, map.kill_height())  # perf-lint: allow dynamic_call untyped_array (gs-sim is asked by name; one call a tick)
+	for id: StringName in fallen:
+		# a death may end the round: whoever is left falls in the next one
 		if phase == Phase.IDLE:
 			return
-
-		if not player.is_alive() or player.watching:
-			continue
-
-		if player.controller.state.position.y < map.kill_height():
-			var fall := GSDamage.make(0, player.entity_id, player.health.max_health * 10.0, null)
-			fall.tick = _tick
-			fall.context = {"why": DIED_FELL}
-			var _applied := combat.apply_damage(fall)
+		var player: PhPlayer = players[id]
+		var fall := GSDamage.make(0, player.entity_id, player.health.max_health * 10.0, null)
+		fall.tick = _tick
+		fall.context = {"why": DIED_FELL}
+		var _applied := combat.apply_damage(fall)
 
 
 ## A hunter's shot against the toys: the first one on its ray, nearer than a wall, is pushed (gs-props' `shot_along`). Server side.

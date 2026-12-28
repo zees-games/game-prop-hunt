@@ -63,10 +63,10 @@ var _tick: int = 0
 static var keep_rosters: bool = true
 var _rosters: Dictionary[int, Array] = {}
 var _rosters_kept: bool = false
-var _push_feet: PackedVector3Array = PackedVector3Array()
-var _push_velocities: PackedVector3Array = PackedVector3Array()
-var _push_radii: PackedFloat64Array = PackedFloat64Array()
-var _push_heights: PackedFloat64Array = PackedFloat64Array()
+var _all: Object = null
+var _all_asked: bool = false
+var _lights: Object = null
+var _lights_asked: bool = false
 @export var authoritative: bool = true
 @export_range(1, 240, 1) var tick_rate: int = 64
 ## Whether the map is drawn. A client sets it.
@@ -318,28 +318,33 @@ func weapon_command_for(player: PhPlayer) -> GSWeaponCommand:
 func _advance_toys(delta: float) -> void:
 	if map == null or map.toys == null or map.toys.count() == 0:
 		return
-	_push_feet.clear()
-	_push_velocities.clear()
-	_push_radii.clear()
-	_push_heights.clear()
-	for id: StringName in players:
-		var player: PhPlayer = players[id]
-		if not player.is_alive() or player.watching:
-			continue
-		var state := player.controller.state
-		var tunables := player.controller.tunables
-		var radius := tunables.radius if tunables != null else 0.35
-		var height := lerpf(tunables.stand_height, tunables.crouch_height, state.crouch_fraction) if tunables != null else 1.8
-		var _f := _push_feet.push_back(state.position)
-		var _v := _push_velocities.push_back(state.velocity)
-		var _r := _push_radii.push_back(radius)
-		var _h := _push_heights.push_back(height)
-	if map.toys.has_method(&"push_all"):  # perf-lint: allow dynamic_call one a tick
-		map.toys.call(&"push_all", _push_feet, _push_velocities, _push_radii, _push_heights)  # perf-lint: allow dynamic_call one a tick; gs-props before API 15 has no push_all
-	else:
-		for i in _push_feet.size():
-			var _pushed := map.toys.push_from(_push_feet[i], _push_velocities[i], _push_radii[i], _push_heights[i])
+	var all := _tick_of_all()
+	if all != null:
+		all.call(&"toys", players, map.toys)  # perf-lint: allow dynamic_call (gs-sim is asked by name; one call a tick)
 	map.toys.advance(delta)
+
+
+## gs-sim's questions about everybody in the round, one call each a tick; null (and an error, once) without gs-sim.
+func _tick_of_all() -> Object:
+	if _all == null and not _all_asked:
+		_all_asked = true
+		_all = _native(&"prop_tick")
+	return _all
+
+
+## The flashlight questions every hide game shares (gs-sim's murder tick module).
+func _lights_of_all() -> Object:
+	if _lights == null and not _lights_asked:
+		_lights_asked = true
+		_lights = _native(&"murder_tick")
+	return _lights
+
+
+static func _native(module: StringName) -> Object:
+	if not GSSim.has(module):
+		push_error("prop hunt needs gs-sim's %s module" % module)
+		return null
+	return ClassDB.instantiate(GSSim.MODULES[module])
 
 
 ## The options the player changed in the start menu (a set of cvar names): a map's own value gives way to these.
