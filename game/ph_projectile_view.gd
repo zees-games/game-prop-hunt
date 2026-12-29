@@ -14,6 +14,7 @@ const FUSE_COLOUR := Color(1.0, 0.18, 0.12)
 var projectiles: PhProjectiles = null
 
 var _drawn: Dictionary = {}
+var _flight: RefCounted = GSNativeHooks.make(&"GSSimPropFlight", "no grenade is drawn")
 var _round_mesh: SphereMesh = null
 var _round_material: StandardMaterial3D = null
 
@@ -30,28 +31,19 @@ func _process(_delta: float) -> void:
 ## Moves every drawn node to where its entry is, adding and freeing as they come and go. Public
 ## so a suite can step it with no frame.
 func present() -> void:
+	if _flight == null:
+		return
+
 	var live: Array = projectiles.flying() if projectiles != null else []
-	var seen := {}
+	if live.is_empty() and _drawn.is_empty():
+		return
 
-	for f: PhProjectiles.Flying in live:
-		seen[f] = true
-		var node: Node3D = _drawn.get(f)
-
-		if node == null:
-			node = _make(f)
-			add_child(node)
-			_drawn[f] = node
-
+	for i: int in _flight.present(live, _drawn):
+		var f: PhProjectiles.Flying = live[i]
+		var node := _make(f)
+		add_child(node)
 		node.global_position = f.position
-
-		# A grenade tumbles in the air, which is what a thrown thing does.
-		if not f.resting:
-			node.rotate_x(0.2)
-
-	for f in _drawn.keys():
-		if not seen.has(f):
-			(_drawn[f] as Node3D).queue_free()
-			_drawn.erase(f)
+		_drawn[f] = node
 
 
 func drawn_count() -> int:

@@ -273,7 +273,7 @@ extends GSConfig
 @export var progress_directory: String = ""
 @export var report_progress: bool = false
 
-## The server's movement ticks go through gs-player-controller's roster walk, in gs-sim; off is each controller's own tick.
+## A single controller's `simulate` (a suite, a replay) goes through the roster walk too; off is the controller's own tick there. The server's tick always walks everybody natively.
 @export var native_walk: bool = true
 
 

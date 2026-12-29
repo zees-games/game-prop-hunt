@@ -25,21 +25,6 @@ class Flying extends RefCounted:
 	var passes: Array = []
 
 
-## How much speed a fused grenade keeps off a bounce, into the surface and along it. Low into
-## it, because a grenade that comes back off a wall at the speed it went in reads as rubber.
-const RESTITUTION := 0.35
-const SURFACE_KEEP := 0.7
-
-## Below this it stops on a floor rather than hopping on the spot. Metres per second.
-const REST_SPEED := 1.2
-
-## Bounces before it simply stops: wedged in a corner it would otherwise bounce for its fuse.
-const MAX_BOUNCES := 12
-
-## Ticks a thrown grenade ignores its thrower, against one for something with no fuse: a grenade
-## lobbed while running forward is overtaken by its thrower's own hull on the second tick.
-const THROWER_GRACE_TICKS := 8
-
 ## Emitted where a projectile went off, everywhere (a client draws the burst from it).
 signal detonated(at: Vector3, spawn: GSWeaponSpawn)
 
@@ -58,6 +43,7 @@ var _live: Array[Flying] = []
 var _combat: GSCombatManager = null
 var _gravity: float = 20.0
 var _next_id: int = 1
+var _flight: RefCounted = GSNativeHooks.make(&"GSSimPropFlight", "no grenade flies")
 
 
 func set_gravity(gravity: float) -> void:
@@ -131,132 +117,19 @@ func clear() -> void:
 	_live.clear()
 
 
-## Advances every projectile one tick and detonates the ones that are due; backwards, so a detonation can remove its own entry.
+## Advances every projectile one tick (GSSimPropFlight flies them all) and detonates the ones that are due, newest first, so removing one moves no other.
 ## A spawn with no fuse goes off on contact; one with a fuse goes off when it runs out, wherever it has got to.
 func tick(delta: float) -> void:
-	for i in range(_live.size() - 1, -1, -1):
-		var f: Flying = _live[i]
-		f.age_ticks += 1
+	if _live.is_empty() or _flight == null:
+		return
 
-		if _due(f):
-			_detonate(f, f.position)
-			_live.remove_at(i)
+	for i: int in _flight.fly(_live, _combat, _gravity, delta):
+		# What an earlier one set off may have cleared the round.
+		if i >= _live.size():
 			continue
-
-		if f.resting:
-			_follow(f)
-		else:
-			if f.spawn.gravity_scale > 0.0:
-				f.velocity.y -= _gravity * f.spawn.gravity_scale * delta
-
-			var step := f.velocity * delta
-			var hit := _sweep(f, step)
-
-			if hit == null:
-				f.position += step
-			elif f.spawn.fuse_ticks <= 0:
-				_detonate(f, hit.point)
-				_live.remove_at(i)
-				continue
-			else:
-				_touch(f, hit)
-
-		if f.age_ticks >= f.spawn.life_ticks:
-			_detonate(f, f.position)
-			_live.remove_at(i)
-
-
-## A fused spawn whose fuse has run out, and one with no fuse AND no speed: what gs-weapon
-## gives for a grenade cooked past its fuse, at the thrower's own position, which means now.
-func _due(f: Flying) -> bool:
-	if f.spawn.fuse_ticks > 0:
-		return f.age_ticks >= f.spawn.fuse_ticks
-
-	return f.age_ticks <= 1 and f.velocity == Vector3.ZERO
-
-
-## A fused projectile met something: stick to it or bounce off it.
-func _touch(f: Flying, hit: GSHitbox.Hit) -> void:
-	var normal := hit.normal
-
-	if normal.length_squared() < 0.0001:
-		normal = -f.velocity.normalized()
-
-	# Just off the surface, so the next sweep does not start inside it.
-	f.position = hit.point + normal * maxf(f.spawn.radius, 0.02)
-
-	if f.sticks:
-		f.velocity = Vector3.ZERO
-		f.resting = true
-
-		# Thrown at a person (a prop, here), it is on the person.
-		var body := _body_of(hit)
-		if body != null:
-			f.stuck_to = body
-			f.stuck_offset = f.position - body.global_position
-		return
-
-	var into := f.velocity.dot(normal)
-	var along := f.velocity - normal * into
-	f.velocity = along * SURFACE_KEEP - normal * into * RESTITUTION
-	f.bounces += 1
-
-	if (normal.y > 0.7 and f.velocity.length() < REST_SPEED) or f.bounces >= MAX_BOUNCES:
-		f.velocity = Vector3.ZERO
-		f.resting = true
-
-
-## Keeps a stuck projectile on the body it stuck to.
-func _follow(f: Flying) -> void:
-	if f.stuck_to == null:
-		return
-
-	if not is_instance_valid(f.stuck_to) or not f.stuck_to.is_inside_tree():
-		f.stuck_to = null
-		return
-
-	f.position = f.stuck_to.global_position + f.stuck_offset
-
-
-func _body_of(hit: GSHitbox.Hit) -> Node3D:
-	if hit.blocked or hit.hitbox == null:
-		return null
-
-	var set_node := hit.hitbox.get_parent()
-	return set_node as Node3D if set_node is Node3D else null
-
-
-## Traces one tick of flight, a swept segment rather than a point test: a wall is thinner than a fast grenade's step.
-## The trace is gs-combat's (`PhGame._build_combat`), so a grenade bounces off a sofa as a shot stops on it.
-func _sweep(f: Flying, step: Vector3) -> GSHitbox.Hit:
-	if _combat == null or _combat.trace == null:
-		return null
-
-	var distance := step.length()
-
-	if distance <= 0.0:
-		return null
-
-	var shooter := _combat.hitboxes_of(f.spawn.owner_entity)
-	var grace := 1 if f.spawn.fuse_ticks <= 0 else THROWER_GRACE_TICKS
-	var excluded: Array = [shooter] if shooter != null and f.age_ticks <= grace else []
-
-	for i in range(f.passes.size() - 1, -1, -1):
-		var set_node = f.passes[i]
-		if not is_instance_valid(set_node):
-			f.passes.remove_at(i)
-		elif f.age_ticks <= grace or set_node.contains_point(f.position):
-			excluded.append(set_node)
-		else:
-			f.passes.remove_at(i)
-
-	_combat.trace.exclude = excluded
-
-	var hit := _combat.trace.ray(f.position, step / distance, distance, _combat.hitbox_sets())
-
-	_combat.trace.exclude = []
-
-	return hit if hit.ok() else null
+		var f: Flying = _live[i]
+		_live.remove_at(i)
+		_detonate(f, f.position)
 
 
 ## Turns an arrival into an ordinary [GSShot] with a splash and lets gs-combat do the rest.

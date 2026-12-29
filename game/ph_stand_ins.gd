@@ -1,29 +1,19 @@
 extends RefCounted
 
-## The stand-ins' asks of gs-sim ([code]GSSimStandIns[/code]): first hunter seen, hiding places, kin round each piece.
-## Each has a script twin in ph_bots*.gd, used with no library, with [member native_hide] off, or when a game's own
-## script overrides a method the native answer stands for.
+## The stand-ins' asks of gs-sim ([code]GSSimStandIns[/code]): hiding places, and kin round each piece.
 
 const PhPaths := preload("ph_paths.gd")
-
-## True (the default): asked of gs-sim; false: in script. The cvar `ph_native_hide`.
-static var native_hide: bool = true
 
 ## How many of its kind make a place as good as it gets (ph_bots_survey.gd's KIN_FULL).
 var _full: int = 0
 # Weak: the stand-ins hold this object.
 var _bots: WeakRef = null
 var _table: RefCounted = null
-var _ray: RefCounted = null
 var _asked: bool = false
-var _watch_stock: bool = false
-var _pool_stock: bool = false
 var _kin_stock: bool = false
-var _bound_tick: int = -1
 var _dirty: bool = true
 var _spots_ok: bool = false
 var _kinds: Dictionary[StringName, int] = {}
-var _no_rids: Array[RID] = []
 
 
 func _init(bots: RefCounted, full: int) -> void:
@@ -38,16 +28,10 @@ func stock(hooks: PackedStringArray, system: String) -> bool:
 
 
 func _native() -> RefCounted:
-	if not native_hide:
-		return null
 	if not _asked:
 		_asked = true
-		if GSSim.has(&"stand_ins") and GSSim.has(&"sight"):
+		if GSSim.has(&"stand_ins"):
 			_table = ClassDB.instantiate(GSSim.MODULES.get(&"stand_ins", &""))  # perf-lint: allow dynamic_call made once; MODULES.get keeps an older gs-sim parsing
-			_ray = ClassDB.instantiate(GSSim.MODULES[&"sight"])
-			_table.call(&"set_sight", _ray)  # perf-lint: allow dynamic_call once a match
-			_watch_stock = stock(["_los"], "prop hunt stand-in watch")  # perf-lint: allow alloc once a match
-			_pool_stock = stock(["fit", "_pool"], "prop hunt hiding pool")  # perf-lint: allow alloc once a match
 			_kin_stock = stock(["_kin_count"], "prop hunt kin count")  # perf-lint: allow alloc once a match
 	return _table
 
@@ -55,27 +39,6 @@ func _native() -> RefCounted:
 ## The hiding places changed: the next [method hides] sends them again.
 func spots_changed() -> void:
 	_dirty = true
-
-
-## Whether [method first_seen] can answer this tick; binds its ray to the world the first time a tick asks.
-func watches() -> bool:
-	if _native() == null or not _watch_stock:
-		return false
-	var game: Node3D = (_bots.get_ref() as Object).get("game")  # perf-lint: allow dynamic_call once every fourth tick a stand-in
-	var tick := int(game.get("_tick"))  # perf-lint: allow dynamic_call once every fourth tick a stand-in
-	if tick != _bound_tick:
-		_bound_tick = tick
-		var physics: Object = game.get("physics")  # perf-lint: allow dynamic_call once every fourth tick a stand-in
-		var mask := 1
-		if physics != null:
-			mask = int(physics.call(&"layer_mask", &"world")) | int(physics.call(&"layer_mask", &"prop"))  # perf-lint: allow dynamic_call once a tick
-		_ray.call(&"bind", game.get_world_3d().direct_space_state, mask, _no_rids, null, null, 0, Vector3.ZERO, 0.0, 0.0)  # perf-lint: allow all once a tick
-	return true
-
-
-## The first of [param heads] nearer than [param sight] to [param eye] with nothing in between; -1 for none.
-func first_seen(eye: Vector3, heads: PackedVector3Array, sight: float) -> int:
-	return int(_table.call(&"first_seen", eye, heads, sight))  # perf-lint: allow dynamic_call one native ask
 
 
 ## For each of [param props], how many of its kind stand within [param radius], itself among them; empty when script
@@ -99,7 +62,7 @@ func _code(kind: StringName) -> int:
 
 ## Whether [method pool] can answer; sends [param spots] when they changed.
 func hides(spots: Array[Dictionary]) -> bool:
-	if _native() == null or not _pool_stock:
+	if _native() == null:
 		return false
 	if _dirty:
 		_dirty = false
@@ -124,11 +87,13 @@ func _send(spots: Array[Dictionary]) -> bool:
 	return bool(_table.call(&"set_spots", at, props, kinds, kin_of, exposure, enclosure, _full))  # perf-lint: allow dynamic_call after a survey, not a tick
 
 
-## The same list as ph_bots.gd's [code]_pool[/code]: copies of the places that pass, scored, in the order surveyed.
-func pool(spots: Array[Dictionary], at: Vector3, near: float, kind: StringName, bad: Array, snug: bool) -> Array:  # perf-lint: allow untyped_array a pick, not a tick
+## The places that pass, copies of the places that pass, scored, in the order surveyed.
+func pool(spots: Array[Dictionary], at: Vector3, near: float, kind: StringName, bad: PackedInt32Array, snug: bool) -> Array:  # perf-lint: allow untyped_array a pick, not a tick
 	var out: Array = []  # perf-lint: allow all a pick, not a tick
+	if not hides(spots):
+		return out
 	var code := -1 if kind == &"" else _code(kind)
-	var picked: PackedInt32Array = _table.call(&"pool", at, near, code, PackedInt32Array(bad), snug)  # perf-lint: allow dynamic_call a pick, not a tick
+	var picked: PackedInt32Array = _table.call(&"pool", at, near, code, bad, snug)  # perf-lint: allow dynamic_call a pick, not a tick
 	for i in picked:
 		var scored := spots[i].duplicate()  # perf-lint: allow alloc a pick, not a tick
 		scored["exposure"] = float(_table.call(&"scored", i))  # perf-lint: allow dynamic_call a pick, not a tick

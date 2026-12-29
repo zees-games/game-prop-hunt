@@ -291,7 +291,6 @@ game/ph_client.gd::_key::string_build	1
 game/ph_client.gd::_on_prop_broken_fx::untyped_array	1
 game/ph_client.gd::_other_players::alloc	1
 game/ph_client.gd::_other_players::untyped_array	2
-game/ph_client.gd::_present_flashlights::alloc	2
 game/ph_client.gd::_process::alloc	1
 game/ph_client.gd::_process::singleton_lookup	1
 game/ph_client.gd::_restore_loadout::dynamic_call	1

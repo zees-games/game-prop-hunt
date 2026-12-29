@@ -1,5 +1,6 @@
 extends "ph_client_settings.gd"
 
+const PhRoundFrame := preload("ph_round_frame.gd")
 const KillPovView := preload("ph_kill_pov_view.gd")
 const PhBreakFx := preload("ph_break_fx.gd")
 const PhServices := preload("ph_services.gd")
@@ -44,7 +45,8 @@ var third_person: bool = false
 var flash: GSFlashlight = null
 var flash_crowd: GSFlashlightCrowd = null
 var _flash_msec := -100000
-var _flash_retain := 0.0
+## gs-sim's `GSSimEyeLight`: our own light follows the server, and players who left lose theirs.
+var _eye_light: RefCounted = GSNativeHooks.make(&"GSSimEyeLight", "the flashlight does not follow the server")
 
 ## Whether the player chose the view with F5 this round, which the side then leaves alone.
 var _view_chosen: bool = false
@@ -65,6 +67,9 @@ var _beeped: int = -1
 ## Covers the screen, and keeps the local body and the input still, until the level is built,
 ## the local player exists and its camera is current. It is [member GSGameClient.gate].
 var gate: GSLoadGate = null
+
+
+static var _who: RefCounted = GSNativeHooks.make(&"GSSimSides", "the camera fades no other player's body")
 
 
 func _ready() -> void:
@@ -747,14 +752,7 @@ func toggle_view() -> void:
 
 ## Everybody but this player, for the camera fade.
 func _other_players() -> Array:
-	var out: Array = []
-	if game == null:
-		return out
-	for id in game.players:
-		var other: Node3D = game.players[id]
-		if other != player and is_instance_valid(other):
-			out.append(other)
-	return out
+	return _who.others(game.players, player) if game != null and _who != null else []
 
 
 ## The server changed `mp_forceview`: the view it allows now.
@@ -847,7 +845,7 @@ func _build_killcam() -> void:
 	killcam.name = "RoundKillcam"
 	killcam.players_fn = func() -> Array: return game.players.values() if game != null else []
 	killcam.player_for_fn = func(key: StringName) -> Variant: return game.players.get(key) if game != null else null
-	killcam.feet_fn = func(p: PhPlayer) -> Vector3: return drawn_position(p, net != null and net.is_running() and p != player)
+	killcam.shot_fn = _killcam_shot
 	killcam.colour_fn = func(p: PhPlayer) -> Color: return game.side_colour(game.team_of(p.player_id))
 	killcam.seconds_fn = func() -> float: return _killcam_sec if _killcam_sec >= 0.0 else game.config.killcam_seconds
 	killcam.camera_mode_fn = func() -> int: return _killcam_camera
@@ -1249,7 +1247,7 @@ func _present_hide() -> void:
 
 
 func _present_effects(delta: float) -> void:
-	_present_flashlights(delta)
+	_present_flashlights()
 	if audio != null:
 		audio.listen_from(camera.global_position)
 		audio.keep_walkers(game.players.values())
@@ -1459,26 +1457,16 @@ static func present_frame(
 	if p_game == null:
 		return 0
 
-	var shown := 0
 	var period := p_game.config.beacon_period if p_game.config != null else 2.0
+	var native := PhRoundFrame.native()
 
-	for key: StringName in p_game.players:
-		var body: PhPlayer = p_game.players[key]
+	if native == null:
+		return 0
 
-		if body == null or not is_instance_valid(body) or not body.is_inside_tree():
-			continue
-
-		var mine := body == own
-		var at := drawn_position(body, networked and not mine)
-		var colour := p_game.side_colour(p_game.team_of(key))
-		var hidden := (mine and first_person) or body == watched
-
-		if body.present_body(hidden, at, colour, _figures):
-			shown += 1
-
-		var _pinged := body.present_beacon(delta, at, mine and first_person, period)
-	var _posed := _figures.flush()
-	return shown
+	# perf-lint: allow dynamic_call the library is optional
+	return native.call(
+		&"frame", p_game.players.values(), p_game.sides, own, watched, networked, first_person, delta, period, _figures
+	)
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -1645,55 +1633,36 @@ func _flash_audio_ref() -> GSNodeRef:
 
 
 ## The light on the eye follows the server's state (but not for 0.4 s after our own switch); everybody else's beam, and ours when the camera is not our eye, comes from the crowd.
-func _present_flashlights(delta: float) -> void:
-	var cfg := game.flashlight_conf()
-	var map_id := game.map_id_str()
+func _present_flashlights() -> void:
+	if flash == null or not is_instance_valid(flash) or flash_crowd == null:
+		_make_flashlights()
 
+	var own_eye := not third_person and not is_spectating()
+	if _eye_light != null:
+		var _allowed: bool = _eye_light.step(flash, flash_crowd, player, game.players, camera, own_eye, game.map_id_str(), _flash_msec)
+	var native := PhRoundFrame.native()
+	if native != null:
+		# perf-lint: allow dynamic_call the library is optional
+		native.call(&"lights", game.players, player, own_eye, true, flash_crowd)
+
+
+## The light on the eye and the crowd that draws everybody else's, whichever is missing.
+func _make_flashlights() -> void:
 	if flash == null or not is_instance_valid(flash):
-		_make_flash(cfg)
-
-	flash.allowed = GSFlashlightRules.allowed_on(cfg, map_id)
-
+		flash = GSFlashlight.new()
+		flash.name = "Flashlight"
+		flash.config = game.flashlight_conf()
+		flash.handle_input = false
+		flash.authoritative = false
+		flash.audio = _flash_audio_ref()
+		flash.switch_requested.connect(_on_flash_switch)
+		camera.add_child(flash)
 	if flash_crowd == null:
 		flash_crowd = GSFlashlightCrowd.new()
 		flash_crowd.name = "Flashlights"
-		flash_crowd.config = cfg
+		flash_crowd.config = game.flashlight_conf()
 		flash_crowd.audio = _flash_audio_ref()
 		add_child(flash_crowd)
-
-	var own_eye := not third_person and not is_spectating()
-	var lit := player.flashlight and player.is_alive() and not player.watching
-
-	if own_eye and Time.get_ticks_msec() - _flash_msec > 400:
-		flash.apply_state({"on": lit})
-	elif not own_eye:
-		flash.apply_state({"on": false})
-
-	flash_crowd.set_viewer(camera.global_position)
-
-	for key: Variant in game.players:
-		var other: PhPlayer = game.players[key]
-		var shown := other.flashlight and other.is_alive() and not other.watching and (other != player or not own_eye)
-		flash_crowd.set_lit(key, shown)
-		if shown:
-			flash_crowd.place(key, other.eye_position(), other.aim_direction())
-
-	_flash_retain -= delta
-	if _flash_retain <= 0.0:
-		_flash_retain = 2.0
-		flash_crowd.retain(game.players.keys())
-
-
-func _make_flash(cfg: GSFlashlightConfig) -> void:
-	flash = GSFlashlight.new()
-	flash.name = "Flashlight"
-	flash.config = cfg
-	flash.handle_input = false
-	flash.authoritative = false
-	flash.audio = _flash_audio_ref()
-	if not flash.switch_requested.is_connected(_on_flash_switch):
-		flash.switch_requested.connect(_on_flash_switch)
-	camera.add_child(flash)
 
 
 ## Our own switch: shown at once, asked of the server (or done here, offline).
@@ -1729,3 +1698,14 @@ func describe() -> Dictionary:
 func _toy_sound(id: StringName, at: Vector3, strength: float) -> void:
 	if audio != null:
 		var _played := audio.on_toy(id, at, strength)
+
+
+## One recorded frame of everybody, for the killcam.
+func _killcam_shot() -> Dictionary:
+	var native := PhRoundFrame.native()
+
+	if native == null or game == null:
+		return {}
+
+	# perf-lint: allow dynamic_call the library is optional
+	return native.call(&"shot", game.players.values(), net != null and net.is_running(), player)

@@ -17,6 +17,7 @@ var chips: int = CHIPS
 var _left := LIFETIME
 var _bodies: Array[RigidBody3D] = []
 var _pieces: Array[MeshInstance3D] = []
+var _flight: RefCounted = GSNativeHooks.make(&"GSSimPropFlight", "a burst's pieces do not shrink")
 var _age := 0.0
 
 
@@ -82,12 +83,8 @@ func _body(world_mask: int, size: Vector3) -> RigidBody3D:
 func _process(delta: float) -> void:
 	_age += delta
 	if pop_seconds > 0.0:
-		var left := 1.0 - _age / pop_seconds
-		for piece in _pieces:
-			if is_instance_valid(piece):
-				piece.visible = left > 0.0
-				if left > 0.0:
-					piece.scale = Vector3.ONE * maxf(left * left, 0.01)
+		if _flight != null:
+			_flight.shrink(_pieces, 1.0 - _age / pop_seconds)
 	_left -= delta
 	if _left <= 0.0:
 		queue_free()

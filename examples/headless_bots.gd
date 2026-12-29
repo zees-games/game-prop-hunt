@@ -389,7 +389,7 @@ func _round(map_id: String, index: int, difficulty: String) -> Dictionary:
 	var board := {"ok": true}
 	game.player_died.connect(func(id: StringName, _by: StringName, why: StringName, _weapon: StringName) -> void:
 		if OS.has_environment("PH_BOTS_TRACE"):
-			print("    died %s at %.1f s by %s (%s): %s" % [id, game.seek_elapsed, _by, why, (game.bots._state.get(_by, {}) as Dictionary).get("why", "")])
+			print("    died %s at %.1f s by %s (%s)" % [id, game.seek_elapsed, _by, why])
 		if game.team_of(id) == PhGame.PROPS:
 			died_at[id] = game.seek_elapsed
 			# The board reads alive_on: it must drop with every find.
@@ -451,7 +451,7 @@ func _round(map_id: String, index: int, difficulty: String) -> Dictionary:
 			places = counted[1]
 			if trace:
 				for p in hidden:
-					var st: Dictionary = game.bots._state.get(p.player_id, {})
+					var st: Dictionary = game.bots.thinking(p.player_id)
 					print("    %s as %s at %s mode %s fit %.2f" % [p.player_id, p.disguise.prop_id, p.controller.state.position.snapped(Vector3.ONE * 0.1), st.get("mode", ""), _fit_of(game, p)])
 		if seek_started >= 0.0 and game.phase != PhGame.Phase.SEEK:
 			break
@@ -492,7 +492,7 @@ func _round(map_id: String, index: int, difficulty: String) -> Dictionary:
 			var line := "    %5.1f s" % game.seek_elapsed
 			for id: StringName in game.players:
 				var p: PhPlayer = game.players[id]
-				var st: Dictionary = game.bots._state.get(id, {})
+				var st: Dictionary = game.bots.thinking(id)
 				line += "  %s%s%s %s" % [id.substr(3), "H" if game.team_of(id) == PhGame.HUNTERS else "p", String(st.get("mode", "")).substr(0, 4),
 					str(Vector2(p.controller.state.position.x, p.controller.state.position.z).snapped(Vector2.ONE))]
 			print(line)
