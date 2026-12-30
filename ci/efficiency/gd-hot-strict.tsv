@@ -5,7 +5,6 @@ game/ph_catalogue.gd::holds::unported_gdscript	2
 game/ph_client.gd::_adopt::unported_gdscript	20
 game/ph_client_settings.gd::_release_held::unported_gdscript	4
 game/ph_game.gd::_lay_out_map::unported_gdscript	16
-game/ph_game.gd::_walk_players::unported_gdscript	8
 game/ph_game.gd::remove_player::unported_gdscript	23
 game/ph_game.gd::start::unported_gdscript	11
 game/ph_game_setup.gd::_start_map_ready::unported_gdscript	1
@@ -18,4 +17,3 @@ game/ph_player.gd::before_tick::unported_gdscript	9
 game/ph_rows.gd::_seat::unported_gdscript	10
 game/ph_rows.gd::ready::unported_gdscript	5
 game/ph_rows.gd::reseat::unported_gdscript	1
-game/ph_rows.gd::tick::unported_gdscript	14

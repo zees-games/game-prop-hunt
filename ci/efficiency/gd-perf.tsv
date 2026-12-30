@@ -268,10 +268,7 @@ game/ph_flashlight.gd::starts_on::untyped_array	2
 game/ph_game.gd::<members>::untyped_array	1
 game/ph_game.gd::_advance_taunts::emit_in_loop	1
 game/ph_game.gd::_arm_hunters::alloc	1
-game/ph_game.gd::_break_furniture::alloc	2
-game/ph_game.gd::_break_furniture::emit_in_loop	1
 game/ph_game.gd::_charge::alloc	1
-game/ph_game.gd::_charge_for_decoys::alloc	1
 game/ph_game.gd::_decide::alloc	1
 game/ph_game.gd::_decision::alloc	1
 game/ph_game.gd::_decision::untyped_array	1
@@ -282,13 +279,11 @@ game/ph_game.gd::_lay_out_map::untyped_array	1
 game/ph_game.gd::_look::alloc	1
 game/ph_game.gd::_look::dynamic_call	1
 game/ph_game.gd::_look::singleton_lookup	2
-game/ph_game.gd::_note_hits::emit_in_loop	1
 game/ph_game.gd::_on_prop_broken_debris::untyped_array	1
 game/ph_game.gd::_place_everybody::alloc	1
 game/ph_game.gd::_place_everybody::emit_in_loop	1
 game/ph_game.gd::_run_pending_hide::alloc	1
 game/ph_game.gd::_set_phase::alloc	1
-game/ph_game.gd::_shoot_toys::untyped_array	1
 game/ph_game.gd::_watch_world::alloc	1
 game/ph_game.gd::apply_disguise_wire::untyped_array	1
 game/ph_game.gd::arm::alloc	1
@@ -317,7 +312,6 @@ game/ph_game.gd::team_of_side::alloc	1
 game/ph_game.gd::team_of_side::string_build	2
 game/ph_game.gd::toggle_flashlight::dynamic_call	1
 game/ph_game.gd::toggle_flashlight::string_build	1
-game/ph_game_report.gd::confirmed_hits::alloc	1
 game/ph_game_report.gd::describe_lines::untyped_array	1
 game/ph_game_rotation.gd::<members>::untyped_array	1
 game/ph_game_rotation.gd::apply_rotation::alloc	4

@@ -178,7 +178,6 @@ game/ph_bots.gd::_goal_place::hot_gdscript	16
 game/ph_bots.gd::_new_search::hot_gdscript	8
 game/ph_bots.gd::_pick_spot::hot_gdscript	26
 game/ph_bots.gd::_settle::hot_gdscript	9
-game/ph_bots.gd::drive::hot_gdscript	23
 game/ph_bots_survey.gd::_adopt_annotations::hot_gdscript	32
 game/ph_bots_survey.gd::_bake::hot_gdscript	29
 game/ph_bots_survey.gd::_bake_failed::hot_gdscript	3
@@ -197,7 +196,6 @@ game/ph_bots_survey.gd::_usable_furniture::hot_gdscript	11
 game/ph_bots_survey.gd::config_of::hot_gdscript	1
 game/ph_bots_survey.gd::dt::hot_gdscript	1
 game/ph_bots_survey.gd::fit::hot_gdscript	1
-game/ph_bots_survey.gd::forget::hot_gdscript	1
 game/ph_bots_survey.gd::now::hot_gdscript	1
 game/ph_bots_survey.gd::prepare_ahead::hot_gdscript	13
 game/ph_bots_survey.gd::release::hot_gdscript	1
@@ -235,7 +233,6 @@ game/ph_client.gd::_disarm_locally::hot_gdscript	10
 game/ph_client.gd::_drive_free_camera::hot_gdscript	19
 game/ph_client.gd::_drive_offline::hot_gdscript	8
 game/ph_client.gd::_drive_spectator_camera::hot_gdscript	31
-game/ph_client.gd::_drive_view_model::hot_gdscript	17
 game/ph_client.gd::_flash_audio_ref::hot_gdscript	3
 game/ph_client.gd::_follow_server_cvars::hot_gdscript	14
 game/ph_client.gd::_follow_side::hot_gdscript	6
@@ -325,17 +322,13 @@ game/ph_debris.gd::_body::hot_gdscript	11
 game/ph_debris.gd::_process::hot_gdscript	7
 game/ph_debris.gd::burst::hot_gdscript	35
 game/ph_flashlight.gd::starts_on::hot_gdscript	3
-game/ph_game.gd::_advance_beacons::hot_gdscript	7
 game/ph_game.gd::_advance_flashlights::hot_gdscript	4
 game/ph_game.gd::_advance_reveals::hot_gdscript	4
 game/ph_game.gd::_advance_taunts::hot_gdscript	15
-game/ph_game.gd::_advance_weapons::hot_gdscript	21
 game/ph_game.gd::_arm_hunters::hot_gdscript	6
 game/ph_game.gd::_bench::hot_gdscript	6
 game/ph_game.gd::_bot_now::hot_gdscript	1
-game/ph_game.gd::_break_furniture::hot_gdscript	25
 game/ph_game.gd::_charge::hot_gdscript	10
-game/ph_game.gd::_charge_for_decoys::hot_gdscript	18
 game/ph_game.gd::_check_round::hot_gdscript	2
 game/ph_game.gd::_decide::hot_gdscript	15
 game/ph_game.gd::_decision::hot_gdscript	1
@@ -346,14 +339,12 @@ game/ph_game.gd::_look::hot_gdscript	10
 game/ph_game.gd::_maps_arrived::hot_gdscript	3
 game/ph_game.gd::_may_hide::hot_gdscript	9
 game/ph_game.gd::_names::hot_gdscript	4
-game/ph_game.gd::_note_hits::hot_gdscript	7
 game/ph_game.gd::_now::hot_gdscript	1
 game/ph_game.gd::_physics_process::hot_gdscript	3
 game/ph_game.gd::_place_everybody::hot_gdscript	20
 game/ph_game.gd::_refuse_formatted::hot_gdscript	1
 game/ph_game.gd::_run_pending_hide::hot_gdscript	7
 game/ph_game.gd::_set_phase::hot_gdscript	13
-game/ph_game.gd::_shoot_toys::hot_gdscript	5
 game/ph_game.gd::_step::hot_gdscript	22
 game/ph_game.gd::_walk_over_drops::hot_gdscript	3
 game/ph_game.gd::_watch_world::hot_gdscript	12
@@ -403,7 +394,6 @@ game/ph_game.gd::toggle_flashlight::hot_gdscript	7
 game/ph_game.gd::turn::hot_gdscript	29
 game/ph_game.gd::weapon_catalogue::hot_gdscript	4
 game/ph_game.gd::wish_side::hot_gdscript	3
-game/ph_game_report.gd::confirmed_hits::hot_gdscript	6
 game/ph_game_rotation.gd::_mark_in_rotation::hot_gdscript	1
 game/ph_game_rotation.gd::_rotation_fallback::hot_gdscript	1
 game/ph_game_rotation.gd::apply_rotation::hot_gdscript	24
