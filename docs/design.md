@@ -1,3 +1,5 @@
+<p align="right"><a href="README.md">← Back to docs</a></p>
+
 # Design: the decisions this game rests on
 
 What this game decides, and why the obvious alternative is wrong. The one-line rules are in [CLAUDE.md](../CLAUDE.md).

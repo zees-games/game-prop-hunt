@@ -1,3 +1,5 @@
+<p align="right"><a href="../README.md">← Back to README</a></p>
+
 # mg-prop-hunt docs
 
 The current design, one subject per file. The rules that bite are one line each in [CLAUDE.md](../CLAUDE.md), pointing here.

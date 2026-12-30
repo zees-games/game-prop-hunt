@@ -230,6 +230,20 @@ The games below sit on the same GameSpice addons, which makes them the best plac
 
 Every game, its maps and its servers: [zeesgames.com](https://zeesgames.com).
 
+## Documentation
+
+- [`docs/bots.md`](docs/bots.md): the stand-ins: hiding as what belongs where you stand, searching, testing what looks wrong; the measured rounds.
+- [`docs/comment-notes.md`](docs/comment-notes.md): The longer reasoning that used to sit above code in the files below, kept here when the comment was cut to its summary.
+- [`docs/delivery.md`](docs/delivery.md): the maps pack, the map vote, what must be tagged before publishing, project.godot.
+- [`docs/design.md`](docs/design.md): what this game is beside the other asymmetric ones; the five decisions (hulls, the blindfold on the wire, decoys, taunts, beacons); sides, points...
+- [`docs/drawing.md`](docs/drawing.md): batching a map, colour and light, recolouring a kit.
+- [`docs/history.md`](docs/history.md): bug stories, newest first.
+- [`docs/hud.md`](docs/hud.md): the HUD as gs-ui pieces, the ammunition counter and its correction, help (H), the map list (M).
+- [`docs/not-yet.md`](docs/not-yet.md): what the game does not do yet: Workshop props, and what a Workshop map is.
+- [`docs/soak.md`](docs/soak.md): the bot soak: ./game.sh soak, what it judges, the first run's findings.
+- [`docs/testing.md`](docs/testing.md): ./game.sh test runs the parse pass and every suite in examples/ (headless_run, headless_workshop, headless_maps, headless_bots, headless_net,...
+- [`docs/visual-qa.md`](docs/visual-qa.md): the visual QA capture: person, weapon and prop test scenes, three cameras, 60 fps clips, how to run and read them.
+
 ## Status
 
 - This game is still a big work in progress and in development. A lot of it works, but it is not ready for general release or use yet.

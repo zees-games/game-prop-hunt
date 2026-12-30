@@ -1,3 +1,5 @@
+<p align="right"><a href="README.md">← Back to docs</a></p>
+
 # Testing
 
 `./game.sh test` runs the parse pass and every suite in `examples/` (headless_run, headless_workshop, headless_maps, headless_bots, headless_net, dedicated), each counting its sections and its checks.

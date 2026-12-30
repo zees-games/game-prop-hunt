@@ -1,3 +1,5 @@
+<p align="right"><a href="README.md">← Back to docs</a></p>
+
 # Drawing a map
 
 How a map document becomes something drawn and lit. The maps themselves, and the bugs rendering found in them, are in mg-prop-hunt-maps' CLAUDE.md.
