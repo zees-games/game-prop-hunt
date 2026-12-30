@@ -1,12 +1,12 @@
 extends Node
 
 const PhPlayer := preload("ph_player.gd")
+const PhRoundFrame := preload("ph_round_frame.gd")
 const PhWeaponIcons := preload("ph_weapon_icons.gd")
 
 ## The killcam at a round's end, client side: frames go into gs-replay's [GSKillcamBuffer], decisive moments are noted,
 ## and [GSKillcam] replays the last from the eyes of the player it happened to. Length is `mp_killcam_time`; 0 skips to [signal over].
 
-const KillPov := preload("ph_kill_pov.gd")
 
 const CHANNEL := "prophunt.killcam"
 
@@ -22,8 +22,8 @@ var players_fn: Callable = Callable()
 ## `func(key: StringName) -> PhPlayer` or null.
 var player_for_fn: Callable = Callable()
 
-## `func(p: PhPlayer) -> Vector3`: where this frame draws the player's feet.
-var feet_fn: Callable = Callable()
+## Answers one frame of every player: gs-sim's round frame `shot`.
+var shot_fn: Callable = Callable()
 
 ## `func(p: PhPlayer) -> Color`: the colour of the player's side.
 var colour_fn: Callable = func(_p: Node) -> Color: return Color.WHITE
@@ -42,6 +42,7 @@ var hide_while_playing: Array = []
 var present_fn: Callable = Callable()
 
 var buffer := GSKillcamBuffer.new()
+var _figures := GSHumanoidFigureBatch.new()
 var killcam: GSKillcam = null
 var camera: Camera3D = null
 
@@ -133,27 +134,8 @@ func _player(key: StringName) -> Node:
 
 
 func _record() -> void:
-	if not players_fn.is_valid():
-		return
-	var shot := {}
-	for p: Node in players_fn.call():
-		var row := _state_of(p)
-		if not row.is_empty():
-			shot[String(p.get(&"player_id"))] = row
-	var _kept := buffer.push_frame(now_fn.call(), shot)
-
-
-# [feet, yaw, pitch, alive, ground speed, eye height, disguised]: where the body was drawn, not where the tick put it.
-func _state_of(p: Node) -> Array:
-	var controller: Object = p.get(&"controller")
-	if controller == null or not feet_fn.is_valid():
-		return []
-	var st: GSFpsState = controller.get(&"state")
-	var speed := Vector2(st.velocity.x, st.velocity.z).length()
-	var eye: float = (p.call(&"eye_position") as Vector3).y - st.position.y
-	var row: Array = [feet_fn.call(p), st.yaw, st.pitch, bool(p.call(&"is_alive")), speed, eye, bool(p.call(&"is_disguised"))]
-	row.append_array(KillPov.aux_of(p))
-	return row
+	if shot_fn.is_valid():
+		var _kept := buffer.push_frame(now_fn.call(), shot_fn.call())
 
 
 func _on_started(_kill: Dictionary) -> void:
@@ -173,74 +155,36 @@ func _on_started(_kill: Dictionary) -> void:
 
 
 func _apply(s: Dictionary) -> void:
-	var a: Dictionary = s["a"]
-	var b: Dictionary = s["b"]
-	var alpha: float = s["alpha"]
+	var native := PhRoundFrame.native()
+
+	if native == null or not players_fn.is_valid():
+		return
+
 	var subject := String(killcam.kill()["data"].get("subject", ""))
 	var victim := String(killcam.kill()["data"].get("victim", ""))
 	var behind := int(camera_mode_fn.call()) == GSKillViewRules.Camera.BEHIND
-	var eye := Transform3D.IDENTITY
-	var target: Variant = null
-	var seen := false
-	var aux := PackedFloat32Array()
+
 	if not camera.current:
 		camera.make_current()
-	for id: Variant in b:
-		var p := _player(StringName(String(id)))
-		if p == null:
-			continue
-		var rb: Array = b[id]
-		var ra: Array = a.get(id, rb)
-		var feet: Vector3 = (ra[0] as Vector3).lerp(rb[0], alpha)
-		var yaw := rad_to_deg(lerp_angle(deg_to_rad(ra[1]), deg_to_rad(rb[1]), alpha))
-		var pitch := lerpf(ra[2], rb[2], alpha)
-		var alive: bool = rb[3] if alpha >= 0.5 else ra[3]
-		if String(id) == subject:
-			eye = Transform3D(Basis.from_euler(Vector3(deg_to_rad(pitch), deg_to_rad(yaw), 0.0)), feet + Vector3(0.0, float(rb[5]), 0.0))
-			seen = true
-			aux = PackedFloat32Array(rb.slice(7))
-			# Behind the subject its own body is in shot, so it is drawn.
-			_place_body(p, feet, yaw, behind and alive, pitch if behind else 0.0, lerpf(ra[4], rb[4], alpha) if behind else 0.0, behind and bool(rb[6]))
-		else:
-			if victim != "" and String(p.get(&"display_name")) == victim:
-				target = feet + Vector3(0.0, 1.2, 0.0)
-			_place_body(p, feet, yaw, alive, pitch, lerpf(ra[4], rb[4], alpha), bool(rb[6]))
-	if seen:
-		if _framing == null:
-			_framing = GSKillcamFraming.new(camera.get_world_3d() if is_inside_tree() else null, world_mask)
-		_framing.probe.collision_mask = world_mask
-		var v := _framing.place(int(camera_mode_fn.call()), eye, _base_fov, target, get_process_delta_time())
-		camera.global_transform = v["transform"]
-		camera.fov = v["fov"]
-		if present_fn.is_valid():
-			present_fn.call({"camera": camera, "aux": aux, "fov": camera.fov, "behind": behind})
 
+	var put: Array = native.replay(
+		players_fn.call(), s["a"], s["b"], s["alpha"], subject, victim, behind, _touched, colour_fn,
+		get_process_delta_time(), _figures
+	)
 
-func _place_body(p: Node, feet: Vector3, yaw: float, shown: bool, pitch: float, speed: float, as_prop: bool) -> void:
-	if shown and as_prop:
-		# Furniture is drawn by the player itself; its own figure stays away.
-		var existing: Node3D = p.get(&"figure")
-		if existing != null:
-			existing.visible = false
-		p.call(&"show_prop_at", feet)
+	if not put[0]:
 		return
-	var prop_model: Node3D = p.get(&"prop_model")
-	if prop_model != null:
-		prop_model.visible = false
-	var figure: Node3D = p.get(&"figure")
-	if figure == null and shown:
-		# Builds the figure the way a normal frame would, then this frame's pose overrides it.
-		var _built: Variant = p.call(&"present_body", false, feet, colour_fn.call(p))
-		figure = p.get(&"figure")
-	if figure == null:
-		return
-	if not _touched.has(p):
-		_touched[p] = [figure.transform, figure.visible]
-	figure.visible = shown
-	if not shown:
-		return
-	figure.call(&"set_motion", {"on_floor": true, "aim": deg_to_rad(pitch)})
-	figure.call(&"pose", feet, deg_to_rad(yaw), speed)
+
+	if _framing == null:
+		_framing = GSKillcamFraming.new(camera.get_world_3d() if is_inside_tree() else null, world_mask)
+
+	_framing.probe.collision_mask = world_mask
+	var v := _framing.place(int(camera_mode_fn.call()), put[1], _base_fov, put[2], get_process_delta_time())
+	camera.global_transform = v["transform"]
+	camera.fov = v["fov"]
+
+	if present_fn.is_valid():
+		present_fn.call({"camera": camera, "aux": put[3], "fov": camera.fov, "behind": behind})
 
 
 func _on_finished(skipped: bool) -> void:

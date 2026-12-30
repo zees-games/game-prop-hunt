@@ -3,7 +3,6 @@
 game/ph_client.gd::_key::string_build	1
 game/ph_game.gd::_break_furniture::alloc_array	1
 game/ph_game.gd::_charge_for_decoys::alloc_array	1
-game/ph_game.gd::players_on::alloc_array	1
 game/ph_hud.gd::_draw_hints::string_build	8
 game/ph_hud.gd::_draw_meter::string_build	1
 game/ph_hud.gd::_draw_vitals::string_build	3

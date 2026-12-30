@@ -4,6 +4,8 @@ extends GSNetBehaviour
 ## The server's physics, never predicted: Godot's rigid-body solver differs between machines, so the client's toy is frozen and posed from these ([method GSPropBody.show_state]).
 ## Paired by index, so the TOYS event carries only net ids in toy order. A use count rather than an event (eight bits, wraps): a client plays the sound when it moves, so a joiner or lost packet costs only a late sound.
 
+const PhSeatWire := preload("ph_seat_wire.gd")
+
 var toy: GSPropBody = null
 
 var net_position: Vector3 = Vector3.ZERO
@@ -20,22 +22,9 @@ func _register_net_vars() -> void:
 	replicate(&"net_count", GSNetVar.Type.UINT).bits(8)
 
 
-## Authority only: the toy's state into the replicated fields.
+## The toy's state into the replicated fields, once on registration; every tick after that is the bridge's one call.
 func pull() -> void:
-	# Out of the tree is a map rebuilt inside the netcode's own tick, which a gs-net from
-	# before history.md #30 still walks: a toy taken out has no transform to give.
-	if toy == null or not is_instance_valid(toy) or not toy.is_inside_tree():
-		return
-	var at := toy.state_transform()
-	net_position = at.origin
-	net_rotation = at.basis.get_rotation_quaternion()
-	net_on = toy.on
-	net_count = toy.count
-
-
-func _net_simulate(_tick: int, _delta: float) -> void:
-	if identity != null and identity.is_authoritative:
-		pull()
+	PhSeatWire.on_body_registered(self)
 
 
 func _net_state_applied(_tick: int) -> void:

@@ -1,5 +1,6 @@
 extends "ph_game_setup.gd"
 
+const PhRoundFrame := preload("ph_round_frame.gd")
 const PhMapDoc := preload("ph_map_doc.gd")
 const PhProps := preload("ph_props.gd")
 const PhRules := preload("ph_rules.gd")
@@ -27,10 +28,7 @@ const NET_SNAPSHOT_RATE := 30
 ## How far a position may be from the origin, in metres, on the wire. Both ends read it here.
 const NET_WORLD_EXTENT := 512.0
 
-const TEAM_COLOURS: Array[Color] = [
-	Color(0.30, 0.58, 0.96),
-	Color(0.97, 0.56, 0.16),
-]
+const TEAM_COLOURS: Array[Color] = PhRoundFrame.TEAM_COLOURS
 
 const TEAM_NAMES: Array[String] = ["Props", "Hunters"]
 
@@ -571,7 +569,7 @@ func remove_player(player_id: StringName) -> void:
 
 	player.queue_free()
 	if block_rules != null:
-		block_rules.call(&"forget", player_id)
+		block_rules.forget(player_id)
 
 	if spectate != null:
 		spectate.left(player_id)
@@ -619,14 +617,8 @@ func alive_on(side: int) -> int:
 			return remote_props
 		if side == HUNTERS and remote_hunters >= 0:
 			return remote_hunters
-
-	var total := 0
-
-	for player in players_on(side):
-		if player.is_alive() and not player.watching:
-			total += 1
-
-	return total
+	var all := _tick_of_all()
+	return int(all.left(players, sides, side)) if all != null else 0
 
 
 func sides_are_playable() -> bool:
@@ -978,24 +970,6 @@ func _set_phase(to: int) -> void:
 	GSLog.debug(CHANNEL, "the round changed phase", {"phase": Phase.keys()[to]})
 
 
-func _advance_phase(delta: float) -> void:
-	if phase == Phase.IDLE:
-		return
-
-	phase_elapsed += delta
-
-	match phase:
-		Phase.HIDE:
-			if phase_elapsed >= hide_limit():
-				seek_elapsed = 0.0
-				_set_phase(Phase.SEEK)
-			else:
-				_check_round(false)
-		Phase.SEEK:
-			seek_elapsed += delta
-			_check_round(true)
-
-
 ## Rounds still to play on this map, this one included. 1 is the last.
 func rounds_left_on_map() -> int:
 	return maxi(config.rounds_per_map - _rounds_on_map, 1)
@@ -1013,25 +987,14 @@ func round_limit() -> float:
 	return minf(asked, config.round_seconds) if asked > 0.0 else config.round_seconds
 
 
+## The phase clock and the round check, which run every tick, are gs-sim's.
+static var _clock: RefCounted = GSNativeHooks.make(&"GSSimRoundClock", "no round moves on")
+
+
 ## Last side standing, or the clock. [param seeking] is whether the clock counts yet.
 func _check_round(seeking: bool) -> void:
-	var props_left := alive_on(PROPS)
-	var hunters_left := alive_on(HUNTERS)
-
-	if props_left == 0 and hunters_left == 0:
-		_decide(0, "nobody is left")
-	elif props_left == 0:
-		_decide(HUNTERS, "the hunters found every prop")
-	elif hunters_left == 0:
-		_decide(PROPS, "the hunters are gone" if players_on(HUNTERS).size() > 0 else "nobody was hunting")
-	elif seeking and seek_elapsed >= round_limit():
-		match config.timeout_winner:
-			PROPS:
-				_decide(PROPS, "time: the props stayed hidden")
-			HUNTERS:
-				_decide(HUNTERS, "time: the hunters hold the house")
-			_:
-				_decide(0, "time")
+	if _clock != null:
+		_clock.prop_hunt_check(self, seeking)
 
 
 ## The intermission is the pause plus the killcam the clients play inside it, so the server never waits on one.
@@ -1333,16 +1296,10 @@ func flashlight_conf() -> GSFlashlightConfig:
 
 ## A new map sets everybody's light by the map (dark ones start lit). Server side.
 func _advance_flashlights() -> void:
-	if not authoritative:
+	var lights := _lights_of_all()
+	if not authoritative or lights == null or not lights.unlit(players, false):
 		return
-
-	var cfg := flashlight_conf()
-	var map_id := map_id_str()
-
-	for player: PhPlayer in players.values():
-		if not player.flashlight_ready:
-			player.flashlight_ready = true
-			player.flashlight = PhFlashlight.starts_on(cfg, map_id, map_doc)
+	lights.light(players, PhFlashlight.starts_on(flashlight_conf(), map_id_str(), map_doc))
 
 
 ## The map document's id as a string, (ids are strings).
@@ -1400,62 +1357,45 @@ func taunt(id: StringName, taunt_id: StringName = &"") -> bool:
 
 ## Every prop standing still too long, made to taunt; and the meter on the way there.
 func _advance_taunts() -> void:
-	if taunts == null or phase != Phase.SEEK:
+	var all := _tick_of_all()
+	if taunts == null or phase != Phase.SEEK or all == null:
 		return
-
 	var now := _now()
-
-	for player in players_on(PROPS):
-		if not player.is_alive() or player.watching:
+	var due: Array = all.taunts(players, sides, PROPS, taunts, now, config.show_taunt_meter)
+	for id: StringName in due:
+		var player: PhPlayer = players[id]
+		var played := taunts.taunt(id, now, &"", true, _tick + int(player.entity_id % 997))
+		if played.is_empty():
 			continue
-
-		taunts.observe(player.player_id, player.controller.state.position, now)
-		player.taunt_meter = taunts.meter(player.player_id, now) if config.show_taunt_meter else 0.0
-
-		if taunts.due(player.player_id, now):
-			var played := taunts.taunt(player.player_id, now, &"", true, _tick + int(player.entity_id % 997))
-
-			if played.is_empty():
-				continue
-
-			player.points += int(played["points"])
-			player.taunting_id = played["id"]
-
-			if progress != null:
-				progress.on_taunted(player.player_id, true)
-
-			taunted.emit(player.player_id, played["id"], true)
+		player.points += int(played["points"])
+		player.taunting_id = StringName(str(played["id"]))
+		if progress != null:
+			progress.on_taunted(id, true)
+		taunted.emit(id, player.taunting_id, true)
 
 
 ## The points a prop earns while showing their own face.
 func _advance_reveals(delta: float) -> void:
-	for player in players_on(PROPS):
-		var disguised := player.is_disguised()
-		player.reveal_wait = maxf(player.reveal_ready_at - _now(), 0.0) if disguised else 0.0
-
-		if player.set_aside == null or disguised or not player.is_alive():
-			continue
-
-		var cap := rules.reveal_paid_seconds
-		var before := player.reveal_paid
-		player.reveal_paid = before + delta if cap <= 0.0 else minf(before + delta, cap)
-		var whole := int(floor(player.reveal_paid)) - int(floor(before))
-
-		if whole > 0:
-			player.points += int(round(float(whole) * rules.reveal_points_per_second))
+	var all := _tick_of_all()
+	if all != null:
+		var pay := Vector2(rules.reveal_paid_seconds, rules.reveal_points_per_second)
+		all.reveals(players, sides, PROPS, _now(), delta, pay)
 
 
 ## The last props given away: everybody still hidden is marked once few enough are left or
 ## little enough time is.
 func _advance_beacons() -> void:
-	var props_left := alive_on(PROPS)
-	var on := phase == Phase.SEEK and props_left > 0 and (
-		(config.beacon_props_left > 0 and props_left <= config.beacon_props_left)
-		or (config.beacon_seconds_left > 0.0 and round_limit() - seek_elapsed <= config.beacon_seconds_left)
-	)
-
-	for player in players_on(PROPS):
-		player.marked = on and player.is_alive() and not player.watching
+	var all := _tick_of_all()
+	if all == null:
+		return
+	var live := phase == Phase.SEEK
+	var late := config.beacon_seconds_left > 0.0 and round_limit() - seek_elapsed <= config.beacon_seconds_left
+	var few := config.beacon_props_left
+	if not authoritative and remote_props >= 0:  # a client knows the count, not everybody it counts
+		live = live and remote_props > 0
+		late = late or (few > 0 and remote_props <= few)
+		few = 0
+	all.beacons(players, sides, PROPS, live, late, few)
 
 
 ## A ray from [param player]'s eyes along their aim: the prop it reaches within [param reach],
@@ -1493,13 +1433,13 @@ func _advance_weapons() -> void:
 
 	weapon_layer.tick()
 
-	for id: StringName in players:
-		var player: PhPlayer = players[id]
+	var all := _tick_of_all()
+	if all == null:
+		return
 
-		if player.weapons == null or not player.is_alive() or player.watching:
-			continue
-
-		var outcome := player.weapons.simulate_tick(weapon_command_for(player), _tick)
+	for player: PhPlayer in all.triggers(players):
+		var command := weapon_command_for(player) if _own_command else player.weapon_command
+		var outcome := player.weapons.simulate_tick(command, _tick)
 
 		for shot in outcome.shots:
 			shot.attacker = player.entity_id
@@ -1669,23 +1609,15 @@ func _now() -> float:
 	return float(_tick) / float(maxi(tick_rate, 1))
 
 
-## Everybody's movement tick: one native call ([PhRows]), or player by player where the rows are not to be had.
-# hot-script: the walk is GSSimRosterLanes.run; the loop below is the one older pins already ran
+## Everybody's movement tick: one native call ([PhRows]).
 func _walk_players(delta: float) -> void:
-	if config.native_walk and delta > 0.0 and _rows.ready(players):
+	if delta > 0.0 and _rows.ready(players):
 		_rows.tick(_tick, delta)
-		return
-
-	for id: StringName in players:
-		var player: PhPlayer = players[id]
-
-		if player.is_alive() and not player.watching:
-			player.simulate(_tick, delta)
-			player.refit()
 
 
 func _step(delta: float) -> void:
-	_advance_phase(delta)
+	if _clock != null:
+		_clock.prop_hunt(self, delta)
 	_run_pending_hide()
 	_drive_bots()
 
@@ -1718,23 +1650,19 @@ func _step(delta: float) -> void:
 ## Somebody below the map is out. A height test, not a trigger volume: something falling fast
 ## crosses a thin trigger between two ticks without ever being inside it.
 func _watch_world() -> void:
-	if map == null or map.doc.is_empty() or phase == Phase.IDLE:
+	var all := _tick_of_all()
+	if all == null or map == null or map.doc.is_empty() or phase == Phase.IDLE:
 		return
-
-	for id: StringName in players:
-		var player: PhPlayer = players[id]
-
+	var fallen: Array = all.fallen(players, map.kill_height())
+	for id: StringName in fallen:
+		# a death may end the round: whoever is left falls in the next one
 		if phase == Phase.IDLE:
 			return
-
-		if not player.is_alive() or player.watching:
-			continue
-
-		if player.controller.state.position.y < map.kill_height():
-			var fall := GSDamage.make(0, player.entity_id, player.health.max_health * 10.0, null)
-			fall.tick = _tick
-			fall.context = {"why": DIED_FELL}
-			var _applied := combat.apply_damage(fall)
+		var player: PhPlayer = players[id]
+		var fall := GSDamage.make(0, player.entity_id, player.health.max_health * 10.0, null)
+		fall.tick = _tick
+		fall.context = {"why": DIED_FELL}
+		var _applied := combat.apply_damage(fall)
 
 
 ## A hunter's shot against the toys: the first one on its ray, nearer than a wall, is pushed (gs-props' `shot_along`). Server side.
@@ -1841,19 +1769,9 @@ func _on_taunted_for_bots(id: StringName, _taunt_id: StringName, _forced: bool) 
 	bots.on_taunted(id)
 
 
-func _bot_aim_of(player: PhPlayer) -> GSBotAim:
-	return bots.aim_of(player)
-
-
 ## The game clock in seconds, for the bots' aim.
 func _bot_now() -> float:
 	return float(_tick) / float(maxi(tick_rate, 1))
-
-
-## Aims a stand-in hunter at [param at] (target [param id]) and says whether it fires this tick.
-## See [code]PhBots.shoot[/code].
-func _bot_shoot(player: PhPlayer, command: GSFpsCommand, id: int, at: Vector3, velocity: Vector3) -> bool:
-	return bots.shoot(player, command, id, at, velocity)
 
 
 func _clear_between(from: Vector3, to: Vector3, furniture: bool = false) -> bool:

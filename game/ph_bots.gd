@@ -1,139 +1,125 @@
-extends "ph_bots_walk.gd"
+extends "ph_bots_survey.gd"
 
 ## The stand-ins: props that hide as something that belongs where they stand, and hunters that
-## search the rooms and test what looks wrong. The survey is the base script; what is below drives.
+## search the rooms and test what looks wrong. The survey is the base script. The thinking is gs-sim's
+## [code]GSSimPropMinds[/code], one call a tick for all of them; it asks back here only for what the
+## map and the game's rules decide (a place, a disguise, a taunt), a few times a round.
+##
+## A game's own script may still write [code]_hide(player, command)[/code], [code]_seek(player, command)[/code]
+## or [code]_los(from, to)[/code]: gs-sim calls them in place of its own.
 
+const PhPaths := preload("ph_paths.gd")
 
-var _driving: bool = false
-var _heads_known: bool = false
-var _heads: PackedVector3Array = PackedVector3Array()
-var _heads_of: Array[PhPlayer] = []
+## Ticks between two reads of the settings.
+const TUNE_EVERY := 64
+
+## Seconds a taunt is worth remembering.
+const TAUNT_KEPT := 12.0
+
+var _minds: RefCounted = null
+var _sight: RefCounted = null
+var _asked: bool = false
+var _tuned_at: int = -1
+var _streams: Dictionary[StringName, GSRandomStream] = {}
+var _searches: Dictionary[StringName, GSBotSearch] = {}
+var _no_rids: Array[RID] = []
 
 
 ## What every stand-in presses this tick. Called by the game before the bodies move.
 func drive() -> void:
-	var players: Dictionary = game.get("players")
-	var ours: Array[PhPlayer] = []  # perf-lint: allow alloc one list a tick
-
-	for id: StringName in players:
-		var player: PhPlayer = players[id]
-		if player.is_bot:
-			ours.append(player)
-
-	if ours.is_empty():
+	var minds := _native()
+	if minds == null or not bool(minds.any_bots(game)):
 		return
-
-	var phase: int = game.get("phase")
-
+	var phase := int(game.get("phase"))
 	if phase != 0:
 		_prepare()
 
-	# The props first, then the hunters: a hunter's senses read the props as they are after
-	# their own turn (a new disguise, a taunt), all hunters' in one native call when there is one.
-	var seekers: Array[PhPlayer] = []
-	_driving = true
-	_heads_known = false
-	for player in ours:
-		if not player.is_alive() or player.watching:
-			continue
+	var tick := int(game.get("_tick"))
+	if _tuned_at < 0 or tick < _tuned_at or tick - _tuned_at >= TUNE_EVERY:
+		_tuned_at = tick
+		_tune(minds)
 
-		var side: int = game.call("team_of", player.player_id)
+	var physics: Object = game.get("physics")
+	var mask := 1
+	if physics != null:
+		mask = int(physics.call(&"layer_mask", &"world")) | int(physics.call(&"layer_mask", &"prop"))  # perf-lint: allow dynamic_call once a tick
+	var space := (game as Node3D).get_world_3d().direct_space_state
+	_sight.call(&"bind", space, mask, _no_rids, null, null, 0, Vector3.ZERO, 0.0, 0.0)
+	var clock := PackedFloat64Array([tick, dt(), phase, game.get("phase_elapsed"), game.get("round_number")])
+	minds.drive(self, _sight, clock)
 
-		if phase == 2 and side != PROPS:
-			seekers.append(player)
-			continue
-
-		var command := _command_for(player)
-
-		if phase != 0 and side == PROPS:
-			_hide(player, command)
-
-		player.controller.apply_command(command)
-	_driving = false
-	_heads_known = false
-
-	if not seekers.is_empty():
-		_sense_hunters(seekers)
-		for player in seekers:
-			var command := _command_for(player)
-			_seek(player, command)
-			player.controller.apply_command(command)
-		_sensed.clear()
-
-	var t := now()
-	for i in range(_taunts.size() - 1, -1, -1):
-		if t - float(_taunts[i]["t"]) > 12.0:
-			_taunts.remove_at(i)
+	var tests: Vector2i = minds.tests()
+	tests_on_props = tests.x
+	tests_on_furniture = tests.y
+	while not _taunts.is_empty() and now() - float(_taunts[0]["t"]) > TAUNT_KEPT:
+		_taunts.pop_front()
 
 
-## This tick's command for [param player], starting from where it looks.
-func _command_for(player: PhPlayer) -> GSFpsCommand:
-	var command := GSFpsCommand.new()
-	var body := player.controller.state
-	command.yaw = body.yaw
-	command.pitch = body.pitch
-	aim_of(player).view_from(command.yaw, command.pitch)
-	return command
+## gs-sim's minds, made on first ask. Without the library the stand-ins stand still, and it says so once.
+func _native() -> RefCounted:
+	if _asked:
+		return _minds
+	_asked = true
+	if not GSSim.has(&"prop_minds") or not GSSim.has(&"sight"):
+		push_error("[ph] the stand-ins need gs-sim's prop_minds: install the gs-sim library")
+		return null
+	_minds = ClassDB.instantiate(GSSim.MODULES[&"prop_minds"])
+	_sight = ClassDB.instantiate(GSSim.MODULES[&"sight"])
+	var stock := load(PhPaths.rebase("res://game/ph_bots.gd")) as Script
+	var own := PackedInt32Array([
+		int(has_method(&"_hide")),
+		int(has_method(&"_seek")),
+		int(GSNativeHooks.overridden(self, stock, ["_los"], "prop hunt stand-in sight")),
+	])
+	_minds.call(&"made_by", _made, own)  # perf-lint: allow dynamic_call once a match
+	return _minds
 
 
-func _hide(player: PhPlayer, command: GSFpsCommand) -> void:
-	var state := _state_of(player)
-	var t := now()
-	var phase: int = game.get("phase")
+## A new stand-in: the two commands it is driven with, and the keys of its aim's and its own draws.
+func _made(player: PhPlayer) -> Array:  # perf-lint: allow untyped_array once a stand-in
+	var seed_of := hash(String(player.player_id))
+	return [
+		GSFpsCommand.new(),
+		GSFpsCommand.new(),
+		GSBotAim.new(seed_of, settings())._rng._key,
+		GSRandomStream.new(seed_of, &"ph_bot")._key,
+	]
 
-	if (state["spot"] as Dictionary).is_empty():
-		if spots.is_empty() or t < float(state.get("retry_at", -INF)):
-			# Nothing surveyed (no mesh): the old way, something near, so a prop is never a
-			# person in the open when the hunters come.
-			if spots.is_empty() and _surveyed == _baked and phase == 2 and not player.is_disguised():
-				_become_nearest(player)
-			return
-		_pick_spot(player, state)
-		if (state["spot"] as Dictionary).is_empty():
-			return
 
-	if phase == 2:
-		_watch_for_hunters(player, state)
+func _tune(minds: RefCounted) -> void:
+	var p := settings().profile
+	var config := config_of()
+	minds.tune(PackedFloat64Array([
+		p.prediction, p.track_lag, p.overshoot, p.aim_floor, p.aim_settle, p.fire_cone, p.turn_smooth,
+		p.turn_rate, p.max_range, p.burst_range, p.burst, p.burst_pause, p.reaction, p.react_jitter,
+		p.notice, p.aim_error, p.memory, p.fov, p.sight, p.map_knowledge, p.aggression,
+		config.get("bot_suspicion"), config.get("bot_relocate_seconds"), config.get("bot_relocate_range"),
+		config.get("bot_disguise_delay"), config.get("taunt_range"),
+	]))
 
-	var spot: Dictionary = state["spot"]
 
-	# Early: a person in the open is the thing a hunter would be glad of, so put the piece on
-	# once the delay has passed and walk the rest of the way as it. Once only: a refusal (no
-	# room here for the bigger hull) is tried again on arriving.
-	if phase == 1 and not player.is_disguised() and not state.has("early") \
-			and float(game.get("phase_elapsed")) >= float(config_of().get("bot_disguise_delay")):
-		state["early"] = true
-		var _early: bool = _become(player, spot)
+func reset() -> void:
+	super()
+	_streams.clear()
+	_searches.clear()
+	_tuned_at = -1
+	if _minds != null:
+		_minds.reset()
 
-	# Late: the hunters are out and it is still a person. Become the thing now and keep going;
-	# a moving chair is a risk, a person is certain death.
-	if phase == 2 and not player.is_disguised():
-		var _worn := _become(player, spot)
 
-	if state["mode"] == &"hidden":
-		command.move = Vector2.ZERO
-		if phase == 2:
-			_hidden_tick(player, state, command)
-		return
+func forget(player_id: StringName) -> void:
+	super(player_id)
+	var _s := _streams.erase(player_id)
+	var _f := _searches.erase(player_id)
+	if _minds != null:
+		_minds.forget(player_id)
 
-	var arrived := _walk_to(player, command, state, spot["at"], bool(state["sprint"]))
 
-	if not arrived:
-		return
-
-	command.move = Vector2.ZERO
-	state["sprint"] = false
-
-	# Face the way the piece faces, then become it and lock it there.
-	if not player.is_disguised() or (player.disguise.prop_id != StringName(spot["kind"])):
-		if not _become(player, spot):
-			var bad: Array = state["bad"]
-			bad.append(int(spot["prop"]))
-			state["spot"] = {}
-			return
-	_settle(player, spot)
-	state["mode"] = &"hidden"
-	state["settled_at"] = t
+## The draws behind the places a stand-in picks here; gs-sim's own draws are another stream.
+func _stream_of(player_id: StringName) -> GSRandomStream:
+	if not _streams.has(player_id):
+		_streams[player_id] = GSRandomStream.new(hash(String(player_id)), &"ph_bot_pick")
+	return _streams[player_id]
 
 
 ## Wears [param spot]'s piece, facing as the piece faces. False when the game refuses.
@@ -172,265 +158,117 @@ func _become_nearest(player: PhPlayer) -> void:
 		var _worn: bool = game.call("disguise_as", player.player_id, best)
 
 
-## A place: plausible for its piece, little seen, apart from the others, away from the hunters'
-## start, reachable before they are let go. [param near] limits it to places within so many
-## metres of [param from] (a move before a forced taunt), [param kind] to one disguise.
-func _pick_spot(player: PhPlayer, state: Dictionary, near: float = INF, kind: StringName = &"") -> void:
+## A place: plausible for its piece, little seen, apart from [param taken], away from the hunters'
+## spawns, and reachable in the hiding time left. With [param near] finite, a move to another place
+## within that reach. Answers [code][place or {}, tries so far, seconds to wait when there is none][/code].
+func _pick_spot(player: PhPlayer, near: float, kind: StringName, taken: PackedVector3Array, bad: PackedInt32Array, retries: int) -> Array:  # perf-lint: allow untyped_array a pick, not a tick
+	var phase := int(game.get("phase"))
+	if spots.is_empty():
+		if _surveyed == _baked and phase == 2 and not player.is_disguised():
+			_become_nearest(player)
+		return [{}, retries, 0.1]
+
 	var at := player.controller.state.position
-	var taken := PackedVector3Array()
-	for id: StringName in _state:
-		if id == player.player_id:
-			continue
-		var other: Dictionary = (_state[id] as Dictionary).get("spot", {})
-		if not other.is_empty():
-			taken.append(other["at"])
-
-	var threats := PackedVector3Array()
-	var map: Node3D = game.get("map")
-	for i in range(2):
-		var spawn: Array = map.call("spawn", "hunters", i)
-		threats.append(spawn[0])
-
-	var bad: Array = state["bad"]
-	# Annotated: at first only where the piece has company (three or more of its kind round it)
-	# and the place is tucked in; a move to somewhere near, or a map without such places, takes
-	# what there is.
-	var snug := _nav_places and near == INF
-	var ins := stand_ins()
-	var pool: Array = ins.pool(spots, at, near, kind, bad, snug) if ins.hides(spots) else _pool(at, near, kind, bad, snug)
-
+	var pool := stand_ins().pool(spots, at, near, kind, bad, _nav_places and near == INF)
 	if pool.is_empty():
-		state["retry_at"] = now() + 1.0
-		return
+		return [{}, retries, 1.0]
 
-	var phase: int = game.get("phase")
-	var left: float = float(game.call("seconds_left")) if phase == 1 else 20.0
-	var speed := player.controller.tunables.max_speed
+	var map: Node3D = game.get("map")
+	var threats := PackedVector3Array()
+	for i in 2:
+		var _t := threats.push_back((map.call("spawn", "hunters", i) as Array)[0])
+	var stream := _stream_of(player.player_id)
+	var knowledge := settings().profile.map_knowledge
+	var left := float(game.call("seconds_left")) if phase == 1 else 20.0
+	var reach := maxf(left - 3.0, 6.0) * player.controller.tunables.max_speed * 0.85
 	var start := nav.closest(at) if nav.is_ready() else at
-	var reachable := func(spot_at: Vector3) -> bool:
-		var length := nav.path_length(start, spot_at) if nav.is_ready() else at.distance_to(spot_at)
-		return length < maxf(left - 3.0, 6.0) * speed * 0.85
+	var reachable := func(spot: Dictionary) -> bool:
+		var to: Vector3 = spot["at"]
+		return (nav.path_length(start, to) if nav.is_ready() else start.distance_to(to)) < reach
 
-	var stream: GSRandomStream = state["stream"]
-	# With annotations it looks hard at the best of them: the pool is already scored for being
-	# tucked in, out of sight and among its kind, so a bot that knows the map takes the top few.
-	var skill := settings().profile.map_knowledge
-	var chosen := GSBotHiding.choose(pool, at, threats if near == INF else PackedVector3Array(), taken, stream,
-		skill, reachable)
-	if chosen.is_empty() and int(state.get("retries", 0)) >= 3:
-		chosen = GSBotHiding.choose(pool, at, threats, taken, stream, settings().profile.map_knowledge)
-	state["retries"] = int(state.get("retries", 0)) + 1
-
-	if chosen.is_empty():
-		state["retry_at"] = now() + 1.0
-		return
-
-	state["spot"] = chosen
-	state["mode"] = &"going"
-	_drop_path(state)
+	var far_from := threats if near == INF else PackedVector3Array()
+	var chosen: Dictionary = GSBotHiding.choose(pool, at, far_from, taken, stream, knowledge, reachable)
+	if chosen.is_empty() and retries >= 3:
+		chosen = GSBotHiding.choose(pool, at, threats, taken, stream, knowledge)
+	return [chosen, retries + 1, 1.0]
 
 
-## The places [method _pick_spot] chooses among, each scored; [method PhStandIns.pool] is the same in gs-sim.
-func _pool(at: Vector3, near: float, kind: StringName, bad: Array, snug: bool) -> Array:  # perf-lint: allow untyped_array a pick, not a tick
-	var pool: Array[Dictionary] = []  # perf-lint: allow alloc a pick, not a tick
-	for attempt in range(2):
-		for spot: Dictionary in spots:
-			if snug and (int(spot["kin"]) < 3 or float(spot["enclosure"]) < 0.25):
-				continue
-			if bad.has(int(spot["prop"])):
-				continue
-			if near < INF:
-				var d := (spot["at"] as Vector3).distance_to(at)
-				if d > near or d < 2.0:
-					continue
-			if kind != &"" and StringName(spot["kind"]) != kind:  # perf-lint: allow alloc a pick, not a tick
-				continue
-			# What gs-bot's choose weighs as exposure: how much the place is seen, and how out
-			# of place its piece would be there; an annotated place is also judged by how tucked
-			# in it is (a chair in a corner, not mid-floor).
-			var scored := spot.duplicate()  # perf-lint: allow alloc a pick, not a tick
-			if spot.has("enclosure"):
-				scored["exposure"] = float(spot["exposure"]) * 0.3 + (1.0 - fit(spot)) * 0.3 + (1.0 - float(spot["enclosure"])) * 0.4
-			else:
-				scored["exposure"] = float(spot["exposure"]) * 0.5 + (1.0 - fit(spot)) * 0.5
-			pool.append(scored)
-		if pool.size() >= 6 or not snug:
-			break
-		snug = false
-		pool.clear()
-	return pool
+## Where a prop runs from [param threat]: a place out of its sight, else straight away from it.
+func _flee_spot(player: PhPlayer, threat: Vector3, eye: Vector3) -> Dictionary:
+	var state := player.controller.state
+	var spot: Dictionary = GSBotHiding.flee_spot(spots, state.position, threat, eye, _los, PackedVector3Array(), 25.0, 7.0, 0.5)
+	if not spot.is_empty():
+		return spot
+	var away := state.position - threat
+	away.y = 0.0
+	away = away.normalized() if away.length_squared() > 0.0001 else Vector3.FORWARD
+	var to := state.position + away * 8.0
+	return {
+		"at": nav.closest(to) if nav.is_ready() else to,
+		"prop": -1,
+		"kind": player.disguise.prop_id,
+		"yaw": state.yaw,
+		"kin": 1,
+	}
 
 
-## A hidden prop during the seek: keeps still; moves only when shot, or before a forced taunt
-## with no hunter near; taunts now and then of its own accord.
-func _hidden_tick(player: PhPlayer, state: Dictionary, command: GSFpsCommand) -> void:
-	var t := now()
-	var at := player.controller.state.position
-	var profile := settings().profile
-
-	# Look about, as a person in a chair would, toward wherever a hunter was last seen.
-	var watched: Vector3 = state["hunter_at"]
-	if watched != Vector3.INF and t - float(state["hunter_seen_at"]) < profile.memory + 4.0:
-		_look(player, command, watched + Vector3(0.0, 1.2, 0.0))
-
-	# Shot: run, out of that hunter's sight, at a sprint. Hurt is health lost under the same
-	# disguise: a new one changes the maximum and carries the share across, which is no shot
-	# (the first measured rounds had every prop "fleeing" the moment it put a chair on).
-	var health := player.health.health if player.health != null else 0.0
-	var top := player.health.max_health if player.health != null else 0.0
-	var was: Vector2 = state.get("hp", Vector2(-1.0, -1.0))
-	state["hp"] = Vector2(health, top)
-	if was.y == top and health < was.x - 0.01:
-		var threat: Vector3 = state["hunter_at"] if state["hunter_at"] != Vector3.INF else at + Vector3(0.0, 0.0, 1.0)
-		var taken := PackedVector3Array()
-		var away := GSBotHiding.flee_spot(spots, at, threat, threat + Vector3(0.0, PhPlayer.EYE_HEIGHT, 0.0), _los, taken, 25.0, 7.0, 0.5)
-		if away.is_empty():
-			var dir := Vector3(at.x - threat.x, 0.0, at.z - threat.z).normalized()
-			away = {"at": nav.closest(at + dir * 8.0), "prop": -1, "kind": player.disguise.prop_id, "yaw": player.controller.state.yaw, "kin": 1}
-		state["spot"] = away
-		state["mode"] = &"fleeing"
-		state["sprint"] = true
-		_drop_path(state)
-		return
-
-	# Before the game's standing-still clock forces a taunt (a shout every hunter walks to):
-	# another place close by, of its kind if there is one, when no hunter is in sight now.
-	# With a hunter watching, keeping still and taking the taunt is the lesser risk.
-	var watched_now := t - float(state["hunter_seen_at"]) < 3.0
-	var taunts: GSPropTaunts = game.get("taunts")
-	var meter := taunts.meter(player.player_id, t) if taunts != null else 0.0
-	var stream: GSRandomStream = state["stream"]
-	var cfg := config_of()
-	var every := float(cfg.get("bot_relocate_seconds"))
-	# Now and then, with no hunter seen for a good while (one far off), a prop of a kind that
-	# is plentiful here changes its place: a person who never moves is a prop that is found.
-	var restless := every > 0.0 and t - float(state["hunter_seen_at"]) > 8.0 \
-			and stream.next_unit() < dt() / every
-	if (meter > 0.8 or restless) and not watched_now and t - float(state.get("shuffled_at", -INF)) > 4.0:
-		state["shuffled_at"] = t
-		var keep: Dictionary = state["spot"]
-		var reach := float(cfg.get("bot_relocate_range"))
-		state["spot"] = {}
-		_pick_spot(player, state, reach, player.disguise.prop_id)
-		if (state["spot"] as Dictionary).is_empty():
-			_pick_spot(player, state, reach)
-		if (state["spot"] as Dictionary).is_empty():
-			state["spot"] = keep
-			state["mode"] = &"hidden"
-		return
-
-	# Now and then (about once in four minutes) a taunt of its own, for the points, when no
-	# hunter has been near for half a minute: a taunt is a shout every hunter walks to.
-	if stream.next_unit() < dt() / 240.0 and t - float(state["hunter_seen_at"]) > 30.0:
-		var _taunted: bool = game.call("taunt", player.player_id)
+## How full a prop's standing-still meter is.
+func _meter(player: PhPlayer) -> float:
+	var taunts: Object = game.get("taunts")
+	return float(taunts.meter(player.player_id, now())) if taunts != null else 0.0
 
 
-## Remembers where a hunter it can see is. Every fourth tick, each prop on its own, so their sight rays do not share one.
-func _watch_for_hunters(player: PhPlayer, state: Dictionary) -> void:
-	if (int(game.get("_tick")) + player.entity_id) % 4 != 0:
-		return
-	if not _heads_known:
-		_gather_heads()
-	var sight: float = settings().profile.sight
-	var eye := player.eye_position()
-	var ins := stand_ins()
-	if ins.watches():
-		var seen := ins.first_seen(eye, _heads, sight)
-		if seen >= 0:
-			state["hunter_seen_at"] = now()
-			state["hunter_at"] = _heads_of[seen].controller.state.position
-		return
-	for i in _heads.size():
-		if eye.distance_to(_heads[i]) < sight and _los(eye, _heads[i]):
-			state["hunter_seen_at"] = now()
-			state["hunter_at"] = _heads_of[i].controller.state.position
-			return
+func _shout(player: PhPlayer) -> void:
+	var _played: Variant = game.call("taunt", player.player_id)
 
 
-## The live hunters' eyes, in the game's order. Kept for the props' turn, when no hunter moves; outside it
-## every watch gathers its own.
-func _gather_heads() -> void:
-	_heads.clear()
-	_heads_of.clear()
-	for hunter: PhPlayer in (game.call("players_on", HUNTERS) as Array):  # perf-lint: allow dynamic_call at most once a tick in the props' turn; the game may override it
-		if not hunter.is_alive() or hunter.watching:
-			continue
-		_heads_of.append(hunter)
-		var _at := _heads.push_back(hunter.eye_position())
-	_heads_known = _driving
+## A hunter heard something at [param where]. [param seen] is when gs-sim last saw each place of its
+## search; the answer is the places, those times, and the search's two reaches.
+func _heard(player: PhPlayer, where: Vector3, at_time: float, weight: float, seen: PackedFloat64Array) -> Array[Variant]:
+	var search := _search_of(player.player_id, seen)
+	search.heard(where, at_time, weight)
+	return _places_of(search)
 
 
-func _seek(player: PhPlayer, command: GSFpsCommand) -> void:
-	var state := _state_of(player)
-	var t := now()
-	var profile := settings().profile
-	var at := player.controller.state.position
-	var stream: GSRandomStream = state["stream"]
-	var aim := aim_of(player)
+## Where a hunter looks next: [code][place][/code], then what [method _heard] answers.
+func _goal_place(player: PhPlayer, at: Vector3, at_time: float, claimed: PackedVector3Array, seen: PackedFloat64Array) -> Array[Variant]:
+	var search := _search_of(player.player_id, seen)
+	var stream := _stream_of(player.player_id)
+	var distance := func(a: Vector3, b: Vector3) -> float:
+		return nav.path_length(a, b) if nav.is_ready() else a.distance_to(b)
+	var place: Dictionary = search.next(at, at_time, claimed, stream, distance)
+	if place.is_empty():
+		search.recheck = 30.0
+		place = search.next(at, at_time, claimed, stream, distance)
+	var to := at
+	if not place.is_empty():
+		to = place["at"]
+	elif nav.is_ready():
+		to = nav.random_point(stream)
+	var answer: Array = [to]
+	answer.append_array(_places_of(search))
+	return answer
 
-	if state["search"] == null:
-		state["search"] = _new_search(profile)
-	var search: GSBotSearch = state["search"]
 
-	var careful := player.health != null and player.health.health < player.health.max_health * 0.4
+func _search_of(player_id: StringName, seen: PackedFloat64Array) -> GSBotSearch:
+	if not _searches.has(player_id):
+		_searches[player_id] = _new_search(settings().profile)
+	var search := _searches[player_id]
+	for n in mini(seen.size(), search.places.size()):
+		var place: Dictionary = search.places[n]
+		if float(place["seen_at"]) != seen[n]:
+			place["seen_at"] = seen[n]
+			place["heard_at"] = -INF
+	return search
 
-	var sensed: Array = _sensed.get(player.player_id, [])
-	var prey := _seek_prey(player, state, sensed)
-	if prey != null:
-		_chase(player, command, state, prey, t, at)
-		return
 
-	if state["prey"] != StringName() and t - float(state["prey_seen_at"]) < profile.memory + 2.0:
-		aim.release()
-		var where: Vector3 = state["prey_at"]
-		if _walk_to(player, command, state, where, true):
-			search.heard(where, t, 8.0)
-			state["seek_dirty"] = true
-			state["prey"] = StringName()
-		return
-	state["prey"] = StringName()
-
-	# A test under way: keep firing at the piece for its moment.
-	if _keep_testing(player, command, state, careful, t, aim):
-		return
-
-	# Heard a taunt: the places round it first, and go.
-	for heard: Dictionary in _taunts:
-		if heard.get("heard_by_" + String(player.player_id), false):
-			continue
-		heard["heard_by_" + String(player.player_id)] = true
-		var where: Vector3 = heard["at"]
-		var d := at.distance_to(where)
-		if d > float(game.get("config").get("taunt_range")):
-			continue
-		var vague := where + Vector3(stream.next_range_f(-1.0, 1.0), 0.0, stream.next_range_f(-1.0, 1.0)) * minf(d * 0.12, 4.0)
-		search.heard(vague, t, 6.0)
-		state["seek_dirty"] = true
-		state["goal_place"] = {"at": nav.closest(vague) if nav.is_ready() else vague, "since": t, "picked_at": t}
-		_drop_path(state)
-
-	# Doubt what is in view; test the most doubtful once it is doubtful enough.
-	if int(game.get("_tick")) % 4 == 0:
-		_seek_sense(player, state, careful, search, t, sensed)
-		if t - float(state["tested_at"]) > TEST_GAP:
-			var started := _start_test(player, state, careful)
-			if started:
-				return
-
-	var place := _goal_place(player, state, search, at, t, stream)
-
-	var _there := _walk_to(player, command, state, place["at"], false)
-
-	var target_at: Vector3 = place["at"]
-	if at.distance_to(target_at) < search.look_reach:
-		_look(player, command, target_at + Vector3(0.0, 0.5, 0.0))
-	else:
-		var ahead := _next_corner(state, at)
-		var sweep := sin(t * 1.3 + float(player.entity_id % 7)) * 40.0
-		var dir := Vector3(ahead.x - at.x, 0.0, ahead.z - at.z)
-		if dir.length() > 0.1:
-			dir = dir.normalized().rotated(Vector3.UP, deg_to_rad(sweep))
-			_look(player, command, player.eye_position() + dir * 5.0 + Vector3(0.0, -0.8, 0.0))
+func _places_of(search: GSBotSearch) -> Array[Variant]:
+	var at := PackedVector3Array()
+	var seen := PackedFloat64Array()
+	for place: Dictionary in search.places:
+		var _a := at.push_back(place["at"])
+		var _s := seen.push_back(float(place["seen_at"]))
+	return [at, seen, search.recheck, search.look_reach]
 
 
 ## A hunter's search over the map's places; with annotations, the good ones weigh most.
@@ -446,182 +284,45 @@ func _new_search(profile: GSBotProfile) -> GSBotSearch:
 	return search
 
 
-## Shoots the prop it has marked and closes in when it is far.
-func _chase(player: PhPlayer, command: GSFpsCommand, state: Dictionary, prey: PhPlayer, t: float, at: Vector3) -> void:
-	var middle := prey.controller.state.position + Vector3(0.0, minf(prey.hull_height(), 1.4) * 0.5, 0.0)
-	if state["prey"] != prey.player_id:
-		state["why"] = "prey %s marked %s face %s moving %.1f" % [prey.player_id, prey.marked, not prey.is_disguised(), Vector2(prey.controller.state.velocity.x, prey.controller.state.velocity.z).length()]
-	state["prey"] = prey.player_id
-	state["prey_seen_at"] = t
-	state["prey_at"] = prey.controller.state.position
-	var fire: bool = shoot(player, command, prey.entity_id, middle, prey.controller.state.velocity)
-	command.set_button(GSFpsCommand.BUTTON_USER_0, fire)
-	var d := at.distance_to(prey.controller.state.position)
-	if d > 5.0:
-		var _close := _walk_to(player, command, state, prey.controller.state.position, d > 10.0, false)
-	state["test"] = {}
-
-
-## A test under way: keep firing at the piece for its moment. True while it still holds the turn.
-func _keep_testing(player: PhPlayer, command: GSFpsCommand, state: Dictionary, careful: bool, t: float, aim: GSBotAim) -> bool:
-	var test: Dictionary = state["test"]
-	if test.is_empty():
-		return false
-
-	if t - float(test["since"]) < TEST_SECONDS and not (careful and float(test["odd"]) < 1.0):
-		command.move = Vector2.ZERO
-		var point: Vector3 = test["at"]
-		var target := _player_by_id(test.get("player", StringName()))
-		if target != null:
-			point = target.controller.state.position + Vector3(0.0, minf(target.hull_height(), 1.4) * 0.5, 0.0)
-			if target.health != null and target.health.health < float(test["health"]) - 0.01:
-				state["found"] = target.player_id
-				state["found_at"] = t
-		var fire: bool = shoot(player, command, int(test["id"]), point, Vector3.ZERO)
-		command.set_button(GSFpsCommand.BUTTON_USER_0, fire)
-		return true
-	var cleared: Dictionary = state["cleared"]
-	cleared[test["key"]] = t
-	state["test"] = {}
-	state["tested_at"] = t
-	aim.forget()
-	return false
-
-
-## The place the hunter is walking to, picked again when it is reached, stale or seen.
-func _goal_place(player: PhPlayer, state: Dictionary, search: GSBotSearch, at: Vector3, t: float, stream: GSRandomStream) -> Dictionary:
-	var place: Dictionary = state.get("goal_place", {})
-	if place.is_empty() or at.distance_to(place["at"]) < 1.2 or t - float(place.get("since", t)) > 25.0 \
-			or float(place.get("seen_at", -INF)) > float(place.get("picked_at", -INF)):
-		var claimed := PackedVector3Array()
-		for id: StringName in _state:
-			if id != player.player_id:
-				var theirs: Dictionary = (_state[id] as Dictionary).get("goal_place", {})
-				if not theirs.is_empty():
-					claimed.append(theirs["at"])
-		var distance := func(a: Vector3, b: Vector3) -> float: return nav.path_length(a, b) if nav.is_ready() else a.distance_to(b)
-		place = search.next(at, t, claimed, stream, distance)
-		if place.is_empty():
-			search.recheck = 30.0
-			place = search.next(at, t, claimed, stream, distance)
-		if place.is_empty():
-			place = {"at": nav.random_point(stream) if nav.is_ready() else at}
-		place["since"] = t
-		place["picked_at"] = t
-		state["goal_place"] = place
-		state["seek_dirty"] = true
-		_drop_path(state)
-	return place
-
-
-func _player_by_id(id: StringName) -> PhPlayer:
-	var players: Dictionary = game.get("players")
-	return players.get(id) if id != StringName() else null
-
-
-## The prop this hunter knows is a prop and can see: one moving, one showing a face, one the
-## beacon gives away, or one a test drew blood from.
-func _prey(player: PhPlayer, state: Dictionary) -> PhPlayer:
-	var profile := settings().profile
-	var eye := player.eye_position()
-	var forward := player.aim_direction()
-	var best: PhPlayer = null
-	var best_d := INF
-	var found: StringName = state.get("found", StringName())
-
-	for other in (game.call("players_on", PROPS) as Array):
-		var prop := other as PhPlayer
-		if not prop.is_alive() or prop.watching:
-			continue
-		var middle := prop.controller.state.position + Vector3(0.0, minf(prop.hull_height(), 1.4) * 0.5, 0.0)
-		var d := eye.distance_to(middle)
-		var v := prop.controller.state.velocity
-		var moving := Vector2(v.x, v.z).length() > 1.0
-		var known := prop.marked or not prop.is_disguised() or moving \
-			or (prop.player_id == found and now() - float(state.get("found_at", -INF)) < profile.memory + 4.0)
-		if not known:
-			continue
-		# Seen with its own eyes: a moving chair across the hall is a chair at 25 m; past that
-		# it does not read as moving.
-		var sight := minf(profile.sight, 25.0) if not prop.marked else profile.sight
-		if d > sight or d >= best_d:
-			continue
-		if not prop.marked and d > 2.0 and rad_to_deg(forward.angle_to(middle - eye)) > profile.fov * 0.5:
-			continue
-		if not _los(eye, middle):
-			continue
-		best = prop
-		best_d = d
-	return best
-
-
-## Starts shooting the most doubted thing in view, if it is doubted enough.
-func _start_test(player: PhPlayer, state: Dictionary, careful: bool) -> bool:
-	var doubt: Dictionary = state["doubt"]
-	var best_key := ""
-	var best := SUSPECT_AT
-	for key: String in doubt:
-		if float(doubt[key]) >= best:
-			best = float(doubt[key])
-			best_key = key
-	if best_key == "":
-		return false
-
-	var test := {"key": best_key, "since": now(), "odd": best}
-	if best_key.begins_with("u"):
-		var target := _player_by_id(StringName(best_key.substr(1)))
-		if target == null or not target.is_alive():
-			doubt.erase(best_key)
-			return false
-		test["player"] = target.player_id
-		test["id"] = target.entity_id
-		test["health"] = target.health.health if target.health != null else 0.0
-		test["at"] = target.controller.state.position + Vector3(0.0, target.hull_height() * 0.5, 0.0)
-	else:
-		var map: Node3D = game.get("map")
-		var prop: Dictionary = (map.get("props") as Array)[int(best_key.substr(1))]
-		test["id"] = FURNITURE_TARGET
-		test["at"] = (prop["transform"] as Transform3D).origin + Vector3(0.0, (prop["size"] as Vector3).y * 0.5, 0.0)
-	if careful and best < SUSPECT_AT * 1.5:
-		return false
-	state["why"] = "test %s odd %.2f" % [best_key, best]
-	if test.has("player"):
-		tests_on_props += 1
-	else:
-		tests_on_furniture += 1
-	doubt.erase(best_key)
-	state["test"] = test
-	return true
-
-
-## Aims at [param at] (target [param id]) and says whether to fire this tick: gs-bot's
-## [GSBotAim], so the view turns at `bot_turn_rate`, the first shots miss by `bot_aim_error`
-## and settle, and the trigger waits `bot_reaction` after first sight.
-func shoot(player: PhPlayer, command: GSFpsCommand, id: int, at: Vector3, velocity: Vector3) -> bool:
-	var aim := aim_of(player)
-	var eye := player.eye_position()
-	var t := now()
-	var _new := aim.engage(id, eye, at, t)
-	var view := aim.track(eye, at, velocity, t, dt())
-	command.yaw = view.x
-	command.pitch = clampf(view.y, -89.0, 89.0)
-	var fire := aim.trigger(t, eye.distance_to(at))
-	if fire:
-		aim.note_shot(eye, at, t)
-	return fire
+## What stand-in [param player_id] is up to: [code]{mode, spot: {kind, at}, goal, prey, target}[/code]; empty for none.
+func thinking(player_id: StringName) -> Dictionary:
+	if _minds == null:
+		return {}
+	var row: Array = _minds.mind(player_id)
+	if row.is_empty():
+		return {}
+	var spot := {}
+	if StringName(row[1]) != &"":
+		spot = {"kind": row[1], "at": row[2]}
+	return {"mode": row[0], "spot": spot, "goal": row[3], "prey": row[4], "target": row[5]}
 
 
 func describe() -> Dictionary:
-	return {"spots": spots.size(), "survey_ms": snappedf(survey_ms, 0.1), "nav": nav.describe(), "bots": _state.size(),
-		"tests_on_props": tests_on_props, "tests_on_furniture": tests_on_furniture}
+	return {
+		"spots": spots.size(),
+		"survey_ms": snappedf(survey_ms, 0.1),
+		"nav": nav.describe(),
+		"bots": _bot_ids().size(),
+		"tests_on_props": tests_on_props,
+		"tests_on_furniture": tests_on_furniture,
+	}
 
 
 func describe_lines() -> PackedStringArray:
 	var lines := PackedStringArray(["bots  %d places surveyed in %.0f ms; tests: %d on props, %d on furniture" % [
 		spots.size(), survey_ms, tests_on_props, tests_on_furniture]])
 	lines.append_array(nav.describe_lines())
-	for id: StringName in _state:
-		var s: Dictionary = _state[id]
-		var spot: Dictionary = s.get("spot", {})
-		lines.append("  %-10s %-8s %s %s" % [String(id), String(s["mode"]), str(spot.get("kind", "-")), str(spot.get("at", "-"))])
+	for id in _bot_ids():
+		var mind := thinking(id)
+		var spot: Dictionary = mind.get("spot", {})
+		var _l := lines.push_back("  %-10s %-8s %s %s" % [id, mind.get("mode", &"-"), spot.get("kind", "-"), spot.get("at", "-")])
 	return lines
+
+
+func _bot_ids() -> Array[StringName]:
+	var ids: Array[StringName] = []
+	var players: Dictionary = game.get("players")
+	for id: StringName in players:
+		if (players[id] as PhPlayer).is_bot:
+			ids.append(id)
+	return ids

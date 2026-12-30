@@ -1,5 +1,6 @@
 extends CharacterBody3D
 
+const PhRoundFrame := preload("ph_round_frame.gd")
 const PhConfig := preload("ph_config.gd")
 const PhController := preload("ph_controller.gd")
 const PhFigure := preload("ph_figure.gd")
@@ -113,6 +114,10 @@ var prop_model: Node3D = null
 ## carried on DEATH and set here before anybody hears of it. Null before a first death.
 var death: GSPlayerDeath = null
 var _drawn_prop: StringName = &""
+
+## The buttons their gun is run with this tick, and last tick's: the two take turns (`GSSimPropTick.triggers`).
+var weapon_command := GSWeaponCommand.new()
+var weapon_command_last := GSWeaponCommand.new()
 
 ## Which weapon slot they have asked for, from this game's input message.
 var wanted_slot: int = 0
@@ -483,51 +488,23 @@ var _motion: Dictionary = {}  # perf-lint: allow untyped_array the native figure
 ## Draws this player for one frame at [param at]: their own body, or the prop they are, or
 ## nothing. Returns whether anything was shown.
 func present_body(hidden: bool, at: Vector3, team_colour: Color, batch: GSHumanoidFigureBatch = null) -> bool:
-	var alive := is_alive()
-	var as_prop := is_disguised() and alive
+	return PhRoundFrame.one(self, hidden, at, team_colour, batch)
 
-	if as_prop:
-		if figure != null:
-			figure.visible = false
-		_present_prop(not hidden, at)
-		return not hidden
 
-	if prop_model != null:
-		prop_model.visible = false
-
-	var shown := not hidden and alive
-
+## Makes the figure, or rebuilds it in the current avatar and [param team_colour]. gs-sim's round frame calls it when a body
+## to be drawn has none, or wears the wrong one.
+func build_figure(team_colour: Color) -> void:
 	if figure == null:
-		if not shown:
-			return false
 		figure = PhFigure.new()
 		figure.name = "Figure"
 		add_child(figure)
 
 	var atlas := _atlas()
 
-	if figure.atlas != atlas or not figure.team_colour.is_equal_approx(team_colour):
-		figure.build(BODY_HEIGHT, atlas, team_colour)
+	if figure.atlas == atlas and figure.team_colour.is_equal_approx(team_colour):
+		return
 
-	figure.visible = shown
-
-	if shown:
-		_present_held()
-		var velocity := controller.state.velocity
-		_motion["on_floor"] = controller.state.mode == GSFpsState.Mode.GROUND
-		_motion["vertical"] = velocity.y
-		_motion["crouched"] = controller.state.crouch_fraction > 0.5
-		# The view's pitch: the upper body, the arms and the gun follow it.
-		_motion["aim"] = deg_to_rad(controller.state.pitch)
-		figure.set_motion(_motion)
-		figure.pose(at, deg_to_rad(controller.state.yaw), Vector2(velocity.x, velocity.z).length(), batch)
-
-	return shown
-
-
-## Draws the furniture they are at [param at], for a replay of a moment that is over.
-func show_prop_at(at: Vector3) -> void:
-	_present_prop(true, at)
+	figure.build(BODY_HEIGHT, atlas, team_colour)
 
 
 func _present_prop(shown: bool, at: Vector3) -> void:
@@ -583,32 +560,6 @@ func held_id() -> StringName:
 		var def := rig.arsenal.current_def()
 		return def.id if def != null else &""
 	return held_by_slot(dealt, mirror_slot) if mirrored else &""
-
-
-func _present_held() -> void:
-	var rig := _rig()
-	var id := &""
-	var switching := false
-	var fired := 0
-	var kind := 0
-
-	if rig != null and rig.arsenal != null:
-		var def := rig.arsenal.current_def()
-		id = def.id if def != null else &""
-		switching = rig.arsenal.is_switching()
-		var seq := rig.fire_seq % ZeeWeaponNet.FIRE_SEQ_WRAP
-		fired = ZeeWeaponNet.uses_between(_seen_fire_seq, seq) if _seen_fire_seq >= 0 else 0
-		_seen_fire_seq = seq
-		kind = rig.fire_kind
-	elif mirrored:
-		id = held_by_slot(dealt, mirror_slot)
-		switching = mirror_switching
-		fired = mirror_fired
-		kind = mirror_fire_kind
-
-	mirror_fired = 0
-	figure.hold(id, switching)
-	figure.fired(fired, kind)
 
 
 static func held_by_slot(ids: Array[StringName], slot: int) -> StringName:
