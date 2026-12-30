@@ -129,9 +129,9 @@ func _on_map(id: String) -> void:
 
 ## A body walked into the first toy, so the native push is seen running even where no stand-in met one.
 func _walk_into_a_toy(game: PhGame, toys: int) -> void:
-	var native := toys > 0 and ClassDB.class_exists(&"GSSimToyPush") and game.map.toys.has_method(&"push_all")
+	var native := toys > 0 and ClassDB.class_exists(&"GSSimToyBox") and game.map.toys.has_method(&"push_all")
 	if toys == 0 or not native:
-		_check(OS.get_environment("GS_SIM_REQUIRE_NATIVE") != "1" or toys == 0, "SKIPPED the native push, this build has %s (%d toys)" % ["no toys" if toys == 0 else "no GSSimToyPush", toys])
+		_check(OS.get_environment("GS_SIM_REQUIRE_NATIVE") != "1" or toys == 0, "SKIPPED the native push, this build has %s (%d toys)" % ["no toys" if toys == 0 else "no GSSimToyBox", toys])
 		return
 	var before := _native_pushes(game)
 	var ball := game.map.toys.toy(0)
@@ -153,4 +153,4 @@ func _walk_into_a_toy(game: PhGame, toys: int) -> void:
 func _native_pushes(game: PhGame) -> int:
 	if game.map == null or game.map.toys == null:
 		return 0
-	return game.map.toys._push.pushes()
+	return game.map.toys._native.pushes()
