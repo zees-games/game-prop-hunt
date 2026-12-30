@@ -1440,6 +1440,35 @@ func _advance_weapons() -> void:
 				physics.layer_mask(&"world") | physics.layer_mask(&"prop"), _own_command)
 
 
+## What a shot does to the toys. A subclass may answer its own, here and in the hooks below: gs-sim calls one only when a
+## class overrides it, and does the work itself otherwise.
+# native-twin: GSSimArmedTurn.toys
+func _shoot_toys(shot: GSShot) -> void:
+	if _turn != null and physics != null and map != null:
+		_turn.toys(map.toys, shot, physics.layer_mask(&"world") | physics.layer_mask(&"prop"))
+
+
+## The shooter's confirmed hits of one shot.
+# native-twin: GSSimArmedTurn.note
+func _note_hits(shooter: PhPlayer, shot: GSShot) -> void:
+	if _turn != null:
+		_turn.note(self, shooter, shot)
+
+
+## What the furniture a shot stopped on costs the hunter ([method _charge]).
+# native-twin: GSSimArmedTurn.charge
+func _charge_for_decoys(player: PhPlayer, shot: GSShot) -> void:
+	if _turn != null:
+		_turn.charge(self, player, shot)
+
+
+## Breaks the pieces a shot has worn down ([method _on_furniture_broke]).
+# native-twin: GSSimArmedTurn.break_furniture
+func _break_furniture(shot: GSShot) -> void:
+	if _turn != null:
+		_turn.break_furniture(self, shot)
+
+
 ## Takes [param amount] off [param player] as the furniture's answer (a decoy), and tells them.
 func _charge(player: PhPlayer, amount: float) -> void:
 	var cost := GSDamage.make(0, player.entity_id, amount, null)
@@ -1592,8 +1621,7 @@ func _on_blast(at: Vector3, spawn: GSWeaponSpawn, shot: GSShot) -> void:
 	if thrower == null or not is_instance_valid(thrower):
 		return
 
-	if _turn != null:
-		_turn.note(self, thrower, shot)
+	_note_hits(thrower, shot)
 
 	var cost := blast_cost(at, spawn.splash_radius, spawn.splash_damage, shot)
 
