@@ -65,6 +65,8 @@ var _rosters: Dictionary[int, Array] = {}
 var _rosters_kept: bool = false
 ## gs-sim's questions about everybody in the round, one call each a tick; null (said once) without gs-sim.
 var _all: RefCounted = GSNativeHooks.make(&"GSSimPropTick", "prop hunt's round rules do not run")
+## A tick of the hunters' guns.
+var _turn: RefCounted = GSNativeHooks.make(&"GSSimArmedTurn", "the hunters cannot fire")
 ## A subclass wrote its own [method weapon_command_for].
 var _own_command: bool = GSNativeHooks.overridden(self, load(PhPaths.rebase("res://game/ph_game.gd")) as Script, ["weapon_command_for"], "the hunters' buttons")
 ## The flashlight questions every hide game shares.

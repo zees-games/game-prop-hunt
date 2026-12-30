@@ -1426,65 +1426,18 @@ func _disarm(player: PhPlayer) -> void:
 	player.weapons = null
 
 
-## The hunters' guns, while they seek. A blindfolded hunter fires nothing.
+## The hunters' guns, while they seek. A blindfolded hunter fires nothing. A shot that stops on a real prop costs its
+## hunter ([method _charge]) and may break the piece ([method _on_furniture_broke]); a grenade goes to [member projectiles].
+# native-twin: GSSimArmedTurn.run_seek
 func _advance_weapons() -> void:
 	if combat == null or phase != Phase.SEEK or _all == null:
 		return
 
 	weapon_layer.tick()
 
-	for player: PhPlayer in _all.triggers(players):
-		var command := weapon_command_for(player) if _own_command else player.weapon_command
-		var outcome := player.weapons.simulate_tick(command, _tick)
-
-		for shot in outcome.shots:
-			shot.attacker = player.entity_id
-			shot.tick = _tick
-			_shoot_toys(shot)
-			var resolved := combat.resolve_shot(shot)
-			_note_hits(player, resolved)
-			_charge_for_decoys(player, shot)
-			_break_furniture(shot)
-
-				# A thrown grenade: flown from here (`PhProjectiles`), its blast resolved where it goes off and charged in `_on_blast`.
-				# Owned by this player by id, as a shot's attacker is: the flight leaves the owner's hitboxes out only by that id,
-				# and a grenade owned by nobody hit its thrower's head as it left the hand. A client's copy comes from LAUNCH.
-		if authoritative and projectiles != null:
-			for spawn in outcome.spawns:
-				spawn.owner_entity = player.entity_id
-				spawn.tick = _tick
-			projectiles.accept(outcome)
-
-
-## What shooting the furniture costs: a share of the shot's damage, off the hunter's own health.
-## Every pellet that stopped on a real prop and none that hit a player, or a prop standing beside the chair they copied would cost the hunter who found them.
-func _charge_for_decoys(player: PhPlayer, shot: GSShot) -> void:
-	if config.decoy_penalty <= 0.0 or map == null:
-		return
-
-	var struck: Array[Vector3] = []
-
-	for damage in shot.damages:
-		if damage != null:
-			struck.append(damage.point)
-
-	var decoys := 0
-
-	for point in shot.impacts:
-		var on_somebody := false
-
-		for hit in struck:
-			if hit.distance_to(point) < 0.02:
-				on_somebody = true
-				break
-
-		if not on_somebody and map.prop_containing(point) >= 0:
-			decoys += 1
-
-	if decoys == 0:
-		return
-
-	_charge(player, maxf(shot.damage * float(decoys) * config.decoy_penalty, config.decoy_penalty_min))
+	if _turn != null and physics != null:
+		_turn.run_seek(self, _all.triggers(players), map.toys if authoritative and map != null else null,
+				physics.layer_mask(&"world") | physics.layer_mask(&"prop"), _own_command)
 
 
 ## Takes [param amount] off [param player] as the furniture's answer (a decoy), and tells them.
@@ -1503,46 +1456,10 @@ func _charge(player: PhPlayer, amount: float) -> void:
 	decoy_hit.emit(player.player_id, amount)
 
 
-## Shooting breakable furniture breaks it. Server side.
-## The decoy penalty is charged for every pellet first ([method _charge_for_decoys]); what breaks is the catalogue's (`props/kits.json` "breaks"),
-## and only once the shots that landed on it add up to its number.
-func _break_furniture(shot: GSShot) -> void:
-	if map == null or props_catalogue == null:
-		return
-
-	var struck: Array[Vector3] = []
-
-	for damage in shot.damages:
-		if damage != null:
-			struck.append(damage.point)
-
-	for point in shot.impacts:
-		var on_somebody := false
-
-		for hit in struck:
-			if hit.distance_to(point) < 0.02:
-				on_somebody = true
-				break
-
-		if on_somebody:
-			continue
-
-		var index := map.prop_containing(point)
-
-		if index < 0:
-			continue
-
-		var limit := props_catalogue.breaks(map.prop_id(index))
-
-		if limit <= 0.0:
-			continue
-
-		var taken := float(_prop_damage.get(index, 0.0)) + shot.damage
-		_prop_damage[index] = taken
-
-		if taken >= limit and map.break_prop(index):
-			prop_broken.emit(index, shot.direction)
-			GSLog.debug(CHANNEL, "furniture broke", {"prop": String(map.prop_id(index)), "index": index})
+## A shot broke prop [param index]. Server side.
+func _on_furniture_broke(index: int, direction: Vector3) -> void:
+	prop_broken.emit(index, direction)
+	GSLog.debug(CHANNEL, "furniture broke", {"prop": String(map.prop_id(index)), "index": index})
 
 
 ## A client: the server broke prop [param index]. [param quiet] for one told on joining, which
@@ -1655,16 +1572,6 @@ func _watch_world() -> void:
 		var _applied := combat.apply_damage(fall)
 
 
-## A hunter's shot against the toys: the first one on its ray, nearer than a wall, is pushed (gs-props' `shot_along`). Server side.
-## The shot goes on to the combat, whose trace never sees a toy, so a ball is never cover and hitting one costs nothing: it is no prop anybody could be.
-func _shoot_toys(shot: GSShot) -> void:
-	if not authoritative or map == null or map.toys == null or map.toys.count() == 0:
-		return
-	var directions: Array = shot.pellets if not shot.pellets.is_empty() else [shot.direction]
-	for raw: Variant in directions:
-		var _pushed := map.toys.shot_along(shot.origin, raw as Vector3, maxf(shot.max_range, 1.0), shot.damage, physics.layer_mask(&"world") | physics.layer_mask(&"prop"))
-
-
 ## How fast a blast throws a toy at its centre (nothing at its edge), whatever the toy weighs:
 ## game-fatal-contact's number, so a ball goes as far from a frag in both games.
 const BLAST_TOY_SPEED := 12.0
@@ -1685,7 +1592,8 @@ func _on_blast(at: Vector3, spawn: GSWeaponSpawn, shot: GSShot) -> void:
 	if thrower == null or not is_instance_valid(thrower):
 		return
 
-	_note_hits(thrower, shot)
+	if _turn != null:
+		_turn.note(self, thrower, shot)
 
 	var cost := blast_cost(at, spawn.splash_radius, spawn.splash_damage, shot)
 
@@ -1842,17 +1750,6 @@ func describe() -> Dictionary:
 
 func describe_lines() -> PackedStringArray:
 	return PhGameReport.describe_lines(self)
-
-
-## Every damage a weapon's shot did to somebody else, as [signal hit_landed] for the shooter, on the authority only.
-func _note_hits(shooter: PhPlayer, shot: GSShot) -> void:
-	if not authoritative or shot == null or shooter == null:
-		return
-	for damage in PhGameReport.confirmed_hits(shooter, shot):
-		var victim := entities.key_for_id(damage.victim) as StringName
-		if progress != null and players.has(victim):
-			progress.report_hit(shooter.player_id, victim, damage)
-		hit_landed.emit(shooter.player_id, damage.point, damage.lethal, damage.hit_group == GSHitGroup.HEAD)
 
 
 static var _weapon_catalogue: GSWeaponCatalogue = null

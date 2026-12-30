@@ -23,17 +23,6 @@ static func decide_death(
 	)
 
 
-## The damages of a shot that took health from somebody else, as the shooter's hit confirmations.
-## A refused hit, a dead body or the shooter's own splash is no confirmation anybody wants a marker for.
-static func confirmed_hits(shooter: PhPlayer, shot: GSShot) -> Array[GSDamage]:
-	var out: Array[GSDamage] = []
-	for damage: GSDamage in shot.damages:
-		if damage == null or damage.refused or damage.health_lost <= 0.0 or damage.victim == shooter.entity_id:
-			continue
-		out.append(damage)
-	return out
-
-
 ## Whether nothing solid is between two points: the walls, and with [param furniture] the map's props as well.
 static func clear_between(world: World3D, physics: Object, from: Vector3, to: Vector3, furniture: bool) -> bool:
 	if world == null:

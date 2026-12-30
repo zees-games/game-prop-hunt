@@ -667,7 +667,7 @@ func _test_toys() -> void:
 	shot.damage = 25.0
 	shot.max_range = 40.0
 	var through := game.combat.trace.line_of_sight(shot.origin, o0 + Vector3(2.0, 0.0, 0.0))
-	game._shoot_toys(shot)
+	game._turn.toys(game.map.toys, shot, game.physics.layer_mask(&"world") | game.physics.layer_mask(&"prop"))
 	for _i in range(20):
 		await _physics_frame()
 	_check(beach.body.global_position.distance_to(o0) > 0.4 and through and hunter.health.health == health,
@@ -1168,5 +1168,3 @@ func _test_help_and_menu() -> void:
 	settings.queue_free()
 	await get_tree().process_frame
 	_finished()
-
-

@@ -364,7 +364,7 @@ func _test_a_decoy_is_charged() -> void:
 	shot.damage = 10000.0
 	shot.direction = Vector3(0.0, 0.0, -1.0)
 	shot.impacts.append((piece["transform"] as Transform3D).origin + Vector3(0.0, (piece["size"] as Vector3).y * 0.5, 0.0))
-	_server_game._break_furniture(shot)
+	_server_game._turn.break_furniture(_server_game, shot)
 	await _steps(6)
 	_check(bool(_server_game.map.props[index]["broken"]) and bool(_client_game.map.props[index]["broken"]),
 		"furniture the server breaks is broken on the client", String(_server_game.map.prop_id(index)))
@@ -539,7 +539,7 @@ func _test_a_hit_is_the_shooters() -> void:
 	wound.health_lost = 1.0
 	wound.point = server_me.global_position + Vector3.UP
 	shot_back.damages.append(wound)
-	_server_game._note_hits(_stand_in, shot_back)
+	_server_game._turn.note(_server_game, _stand_in, shot_back)
 	await _steps(4, aim)
 	_check(hits.is_empty() and _events_of(PhEvents.Kind.HIT, CLIENT_PEER) == 0,
 		"a hit somebody else landed on this player is not this player's marker", "%d" % hits.size())
