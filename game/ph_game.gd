@@ -562,7 +562,7 @@ func remove_player(player_id: StringName) -> void:
 	_rows.reseat()
 	sides.erase(player_id)
 	_rosters.clear()
-	bots.forget(player_id)
+	bots.on_left(player_id)
 
 	if taunts != null:
 		taunts.forget(player_id)
@@ -617,7 +617,7 @@ func alive_on(side: int) -> int:
 			return remote_props
 		if side == HUNTERS and remote_hunters >= 0:
 			return remote_hunters
-	var all := _tick_of_all()
+	var all := _all
 	return int(all.left(players, sides, side)) if all != null else 0
 
 
@@ -1296,7 +1296,7 @@ func flashlight_conf() -> GSFlashlightConfig:
 
 ## A new map sets everybody's light by the map (dark ones start lit). Server side.
 func _advance_flashlights() -> void:
-	var lights := _lights_of_all()
+	var lights := _lights
 	if not authoritative or lights == null or not lights.unlit(players, false):
 		return
 	lights.light(players, PhFlashlight.starts_on(flashlight_conf(), map_id_str(), map_doc))
@@ -1357,45 +1357,45 @@ func taunt(id: StringName, taunt_id: StringName = &"") -> bool:
 
 ## Every prop standing still too long, made to taunt; and the meter on the way there.
 func _advance_taunts() -> void:
-	var all := _tick_of_all()
+	var all := _all
 	if taunts == null or phase != Phase.SEEK or all == null:
 		return
 	var now := _now()
-	var due: Array = all.taunts(players, sides, PROPS, taunts, now, config.show_taunt_meter)
+	var due: Array[Variant] = all.taunts(players, sides, PROPS, taunts, now, config.show_taunt_meter)
 	for id: StringName in due:
-		var player: PhPlayer = players[id]
-		var played := taunts.taunt(id, now, &"", true, _tick + int(player.entity_id % 997))
-		if played.is_empty():
-			continue
-		player.points += int(played["points"])
-		player.taunting_id = StringName(str(played["id"]))
-		if progress != null:
-			progress.on_taunted(id, true)
-		taunted.emit(id, player.taunting_id, true)
+		_on_taunt_due(id, now)
+
+
+## [param id] stood still too long: they taunt.
+func _on_taunt_due(id: StringName, now: float) -> void:
+	var player: PhPlayer = players[id]
+	var played := taunts.taunt(id, now, &"", true, _tick + int(player.entity_id % 997))
+	if played.is_empty():
+		return
+	player.points += int(played["points"])
+	player.taunting_id = StringName(played["id"])
+	if progress != null:
+		progress.on_taunted(id, true)
+	taunted.emit(id, player.taunting_id, true)
 
 
 ## The points a prop earns while showing their own face.
 func _advance_reveals(delta: float) -> void:
-	var all := _tick_of_all()
+	var all := _all
 	if all != null:
 		var pay := Vector2(rules.reveal_paid_seconds, rules.reveal_points_per_second)
 		all.reveals(players, sides, PROPS, _now(), delta, pay)
 
 
 ## The last props given away: everybody still hidden is marked once few enough are left or
-## little enough time is.
+## little enough time is. A client knows the count, not everybody it counts.
+# native-twin: GSSimPropTick.give_away
 func _advance_beacons() -> void:
-	var all := _tick_of_all()
-	if all == null:
-		return
-	var live := phase == Phase.SEEK
-	var late := config.beacon_seconds_left > 0.0 and round_limit() - seek_elapsed <= config.beacon_seconds_left
-	var few := config.beacon_props_left
-	if not authoritative and remote_props >= 0:  # a client knows the count, not everybody it counts
-		live = live and remote_props > 0
-		late = late or (few > 0 and remote_props <= few)
-		few = 0
-	all.beacons(players, sides, PROPS, live, late, few)
+	if _all != null:
+		_all.give_away(
+			players, sides, PROPS, phase == Phase.SEEK, round_limit() - seek_elapsed,
+			config.beacon_seconds_left, config.beacon_props_left, -1 if authoritative else remote_props
+		)
 
 
 ## A ray from [param player]'s eyes along their aim: the prop it reaches within [param reach],
@@ -1428,16 +1428,12 @@ func _disarm(player: PhPlayer) -> void:
 
 ## The hunters' guns, while they seek. A blindfolded hunter fires nothing.
 func _advance_weapons() -> void:
-	if combat == null or phase != Phase.SEEK:
+	if combat == null or phase != Phase.SEEK or _all == null:
 		return
 
 	weapon_layer.tick()
 
-	var all := _tick_of_all()
-	if all == null:
-		return
-
-	for player: PhPlayer in all.triggers(players):
+	for player: PhPlayer in _all.triggers(players):
 		var command := weapon_command_for(player) if _own_command else player.weapon_command
 		var outcome := player.weapons.simulate_tick(command, _tick)
 
@@ -1609,19 +1605,13 @@ func _now() -> float:
 	return float(_tick) / float(maxi(tick_rate, 1))
 
 
-## Everybody's movement tick: one native call ([PhRows]).
-func _walk_players(delta: float) -> void:
-	if delta > 0.0 and _rows.ready(players):
-		_rows.tick(_tick, delta)
-
-
 func _step(delta: float) -> void:
 	if _clock != null:
 		_clock.prop_hunt(self, delta)
 	_run_pending_hide()
 	_drive_bots()
 
-	_walk_players(delta)
+	_rows.tick(players, _tick, delta)
 	_advance_weapons()
 
 	if authoritative:
@@ -1650,10 +1640,10 @@ func _step(delta: float) -> void:
 ## Somebody below the map is out. A height test, not a trigger volume: something falling fast
 ## crosses a thin trigger between two ticks without ever being inside it.
 func _watch_world() -> void:
-	var all := _tick_of_all()
+	var all := _all
 	if all == null or map == null or map.doc.is_empty() or phase == Phase.IDLE:
 		return
-	var fallen: Array = all.fallen(players, map.kill_height())
+	var fallen: Array[Variant] = all.fallen(players, map.kill_height())
 	for id: StringName in fallen:
 		# a death may end the round: whoever is left falls in the next one
 		if phase == Phase.IDLE:

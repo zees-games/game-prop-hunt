@@ -155,7 +155,7 @@ func _on_started(_kill: Dictionary) -> void:
 
 
 func _apply(s: Dictionary) -> void:
-	var native := PhRoundFrame.native()
+	var native := PhRoundFrame.native
 
 	if native == null or not players_fn.is_valid():
 		return

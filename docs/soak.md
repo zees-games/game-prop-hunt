@@ -1,3 +1,5 @@
+<p align="right"><a href="README.md">← Back to docs</a></p>
+
 # Bot soak
 
 `./game.sh soak [map] [minutes]` runs `tools/soak.tscn`: six stand-ins in the real `PhGame` on one map (`ph_house` by default), driven by gs-bot's `GSBotSoak` with gs-spawn's `GSSpawnWatch` for stuck and fell-out verdicts, ticked externally at 32 Hz. The hide is cut to 10 s and the round to 90 s so a run sees several rounds and teardowns. Only a live hunter in the seek counts as a mover with a goal: props stand still by design and hunters are held in the hide. Rounds run back to back. The report is `.godot/test-logs/soak-<map>.json` plus one `SOAK {...}` line (with `rounds`, `rounds_over` and `seek_sec`), and the exit code is 1 on failure. There is no navigation mesh in this harness, so off-nav and unreachable are off, and the harness does not see this game's combat, so its kill and damage counters stay 0.

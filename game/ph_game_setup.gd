@@ -63,12 +63,12 @@ var _tick: int = 0
 static var keep_rosters: bool = true
 var _rosters: Dictionary[int, Array] = {}
 var _rosters_kept: bool = false
-var _all: Object = null
+## gs-sim's questions about everybody in the round, one call each a tick; null (said once) without gs-sim.
+var _all: RefCounted = GSNativeHooks.make(&"GSSimPropTick", "prop hunt's round rules do not run")
 ## A subclass wrote its own [method weapon_command_for].
 var _own_command: bool = GSNativeHooks.overridden(self, load(PhPaths.rebase("res://game/ph_game.gd")) as Script, ["weapon_command_for"], "the hunters' buttons")
-var _all_asked: bool = false
-var _lights: Object = null
-var _lights_asked: bool = false
+## The flashlight questions every hide game shares.
+var _lights: RefCounted = GSNativeHooks.make(&"GSSimMurderTick", "prop hunt's flashlights stay as they are")
 @export var authoritative: bool = true
 @export_range(1, 240, 1) var tick_rate: int = 64
 ## Whether the map is drawn. A client sets it.
@@ -301,7 +301,7 @@ func map_rows() -> Array:
 
 
 func weapon_command_for(player: PhPlayer) -> GSWeaponCommand:
-	var all := _tick_of_all()
+	var all := _all
 	if all != null:
 		all.command(player)
 	return player.weapon_command
@@ -312,33 +312,10 @@ func weapon_command_for(player: PhPlayer) -> GSWeaponCommand:
 func _advance_toys(delta: float) -> void:
 	if map == null or map.toys == null or map.toys.count() == 0:
 		return
-	var all := _tick_of_all()
+	var all := _all
 	if all != null:
 		all.toys(players, map.toys)
 	map.toys.advance(delta)
-
-
-## gs-sim's questions about everybody in the round, one call each a tick; null (and an error, once) without gs-sim.
-func _tick_of_all() -> Object:
-	if _all == null and not _all_asked:
-		_all_asked = true
-		_all = _native(&"prop_tick")
-	return _all
-
-
-## The flashlight questions every hide game shares (gs-sim's murder tick module).
-func _lights_of_all() -> Object:
-	if _lights == null and not _lights_asked:
-		_lights_asked = true
-		_lights = _native(&"murder_tick")
-	return _lights
-
-
-static func _native(module: StringName) -> Object:
-	if not GSSim.has(module):
-		push_error("prop hunt needs gs-sim's %s module" % module)
-		return null
-	return ClassDB.instantiate(GSSim.MODULES[module])
 
 
 ## The options the player changed in the start menu (a set of cvar names): a map's own value gives way to these.

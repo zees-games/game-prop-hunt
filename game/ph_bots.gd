@@ -13,70 +13,33 @@ const PhPaths := preload("ph_paths.gd")
 ## Ticks between two reads of the settings.
 const TUNE_EVERY := 64
 
-## Seconds a taunt is worth remembering.
-const TAUNT_KEPT := 12.0
-
-var _minds: RefCounted = null
-var _sight: RefCounted = null
-var _asked: bool = false
-var _tuned_at: int = -1
+var _minds: RefCounted = GSNativeHooks.make(&"GSSimPropMinds", "prop hunt's stand-ins stand still")
+var _sight: RefCounted = GSNativeHooks.make(&"GSSimSightRay", "prop hunt's stand-ins see nobody")
 var _streams: Dictionary[StringName, GSRandomStream] = {}
 var _searches: Dictionary[StringName, GSBotSearch] = {}
-var _no_rids: Array[RID] = []
 
 
-## What every stand-in presses this tick. Called by the game before the bodies move.
-func drive() -> void:
-	var minds := _native()
-	if minds == null or not bool(minds.any_bots(game)):
+func _init(p_game: Node = null) -> void:
+	super(p_game)
+	if _minds == null:
 		return
-	var phase := int(game.get("phase"))
-	if phase != 0:
-		_prepare()
-
-	var tick := int(game.get("_tick"))
-	if _tuned_at < 0 or tick < _tuned_at or tick - _tuned_at >= TUNE_EVERY:
-		_tuned_at = tick
-		_tune(minds)
-
-	var physics: Object = game.get("physics")
-	var mask := 1
-	if physics != null:
-		mask = int(physics.call(&"layer_mask", &"world")) | int(physics.call(&"layer_mask", &"prop"))  # perf-lint: allow dynamic_call once a tick
-	var space := (game as Node3D).get_world_3d().direct_space_state
-	_sight.call(&"bind", space, mask, _no_rids, null, null, 0, Vector3.ZERO, 0.0, 0.0)
-	var clock := PackedFloat64Array([tick, dt(), phase, game.get("phase_elapsed"), game.get("round_number")])
-	minds.drive(self, _sight, clock)
-
-	var tests: Vector2i = minds.tests()
-	tests_on_props = tests.x
-	tests_on_furniture = tests.y
-	while not _taunts.is_empty() and now() - float(_taunts[0]["t"]) > TAUNT_KEPT:
-		_taunts.pop_front()
-
-
-## gs-sim's minds, made on first ask. Without the library the stand-ins stand still, and it says so once.
-func _native() -> RefCounted:
-	if _asked:
-		return _minds
-	_asked = true
-	if not GSSim.has(&"prop_minds") or not GSSim.has(&"sight"):
-		push_error("[ph] the stand-ins need gs-sim's prop_minds: install the gs-sim library")
-		return null
-	_minds = ClassDB.instantiate(GSSim.MODULES[&"prop_minds"])
-	_sight = ClassDB.instantiate(GSSim.MODULES[&"sight"])
 	var stock := load(PhPaths.rebase("res://game/ph_bots.gd")) as Script
-	var own := PackedInt32Array([
+	_minds.made_by(_make_mind, PackedInt32Array([
 		int(has_method(&"_hide")),
 		int(has_method(&"_seek")),
 		int(GSNativeHooks.overridden(self, stock, ["_los"], "prop hunt stand-in sight")),
-	])
-	_minds.call(&"made_by", _made, own)  # perf-lint: allow dynamic_call once a match
-	return _minds
+	]))
+
+
+## What every stand-in presses this tick. Called by the game before the bodies move.
+# native-twin: GSSimPropMinds.run
+func drive() -> void:
+	if _minds != null and _sight != null:
+		_minds.run(self, _sight, TUNE_EVERY)
 
 
 ## A new stand-in: the two commands it is driven with, and the keys of its aim's and its own draws.
-func _made(player: PhPlayer) -> Array:  # perf-lint: allow untyped_array once a stand-in
+func _make_mind(player: PhPlayer) -> Array[Variant]:
 	var seed_of := hash(String(player.player_id))
 	return [
 		GSFpsCommand.new(),
@@ -86,10 +49,11 @@ func _made(player: PhPlayer) -> Array:  # perf-lint: allow untyped_array once a 
 	]
 
 
-func _tune(minds: RefCounted) -> void:
+## The settings, handed over again; gs-sim asks when they are due.
+func _on_due() -> void:
 	var p := settings().profile
 	var config := config_of()
-	minds.tune(PackedFloat64Array([
+	_minds.tune(PackedFloat64Array([
 		p.prediction, p.track_lag, p.overshoot, p.aim_floor, p.aim_settle, p.fire_cone, p.turn_smooth,
 		p.turn_rate, p.max_range, p.burst_range, p.burst, p.burst_pause, p.reaction, p.react_jitter,
 		p.notice, p.aim_error, p.memory, p.fov, p.sight, p.map_knowledge, p.aggression,
@@ -102,21 +66,19 @@ func reset() -> void:
 	super()
 	_streams.clear()
 	_searches.clear()
-	_tuned_at = -1
 	if _minds != null:
 		_minds.reset()
 
 
-func forget(player_id: StringName) -> void:
-	super(player_id)
+func on_left(player_id: StringName) -> void:
 	var _s := _streams.erase(player_id)
 	var _f := _searches.erase(player_id)
 	if _minds != null:
-		_minds.forget(player_id)
+		_minds.forget(String(player_id))
 
 
 ## The draws behind the places a stand-in picks here; gs-sim's own draws are another stream.
-func _stream_of(player_id: StringName) -> GSRandomStream:
+func _make_stream(player_id: StringName) -> GSRandomStream:
 	if not _streams.has(player_id):
 		_streams[player_id] = GSRandomStream.new(hash(String(player_id)), &"ph_bot_pick")
 	return _streams[player_id]
@@ -177,7 +139,7 @@ func _pick_spot(player: PhPlayer, near: float, kind: StringName, taken: PackedVe
 	var threats := PackedVector3Array()
 	for i in 2:
 		var _t := threats.push_back((map.call("spawn", "hunters", i) as Array)[0])
-	var stream := _stream_of(player.player_id)
+	var stream := _make_stream(player.player_id)
 	var knowledge := settings().profile.map_knowledge
 	var left := float(game.call("seconds_left")) if phase == 1 else 20.0
 	var reach := maxf(left - 3.0, 6.0) * player.controller.tunables.max_speed * 0.85
@@ -194,9 +156,9 @@ func _pick_spot(player: PhPlayer, near: float, kind: StringName, taken: PackedVe
 
 
 ## Where a prop runs from [param threat]: a place out of its sight, else straight away from it.
-func _flee_spot(player: PhPlayer, threat: Vector3, eye: Vector3) -> Dictionary:
+func _on_flee_asked(player: PhPlayer, threat: Vector3, eye: Vector3) -> Dictionary[Variant, Variant]:
 	var state := player.controller.state
-	var spot: Dictionary = GSBotHiding.flee_spot(spots, state.position, threat, eye, _los, PackedVector3Array(), 25.0, 7.0, 0.5)
+	var spot: Dictionary[Variant, Variant] = GSBotHiding.flee_spot(spots, state.position, threat, eye, _los, PackedVector3Array(), 25.0, 7.0, 0.5)
 	if not spot.is_empty():
 		return spot
 	var away := state.position - threat
@@ -212,28 +174,22 @@ func _flee_spot(player: PhPlayer, threat: Vector3, eye: Vector3) -> Dictionary:
 	}
 
 
-## How full a prop's standing-still meter is.
-func _meter(player: PhPlayer) -> float:
-	var taunts: Object = game.get("taunts")
-	return float(taunts.meter(player.player_id, now())) if taunts != null else 0.0
-
-
-func _shout(player: PhPlayer) -> void:
+func _on_shout_asked(player: PhPlayer) -> void:
 	var _played: Variant = game.call("taunt", player.player_id)
 
 
 ## A hunter heard something at [param where]. [param seen] is when gs-sim last saw each place of its
 ## search; the answer is the places, those times, and the search's two reaches.
-func _heard(player: PhPlayer, where: Vector3, at_time: float, weight: float, seen: PackedFloat64Array) -> Array[Variant]:
-	var search := _search_of(player.player_id, seen)
+func _on_heard(player: PhPlayer, where: Vector3, at_time: float, weight: float, seen: PackedFloat64Array) -> Array[Variant]:
+	var search := _make_search(player.player_id, seen)
 	search.heard(where, at_time, weight)
-	return _places_of(search)
+	return describe_search(search)
 
 
-## Where a hunter looks next: [code][place][/code], then what [method _heard] answers.
+## Where a hunter looks next: [code][place][/code], then what [method _on_heard] answers.
 func _goal_place(player: PhPlayer, at: Vector3, at_time: float, claimed: PackedVector3Array, seen: PackedFloat64Array) -> Array[Variant]:
-	var search := _search_of(player.player_id, seen)
-	var stream := _stream_of(player.player_id)
+	var search := _make_search(player.player_id, seen)
+	var stream := _make_stream(player.player_id)
 	var distance := func(a: Vector3, b: Vector3) -> float:
 		return nav.path_length(a, b) if nav.is_ready() else a.distance_to(b)
 	var place: Dictionary = search.next(at, at_time, claimed, stream, distance)
@@ -246,23 +202,23 @@ func _goal_place(player: PhPlayer, at: Vector3, at_time: float, claimed: PackedV
 	elif nav.is_ready():
 		to = nav.random_point(stream)
 	var answer: Array = [to]
-	answer.append_array(_places_of(search))
+	answer.append_array(describe_search(search))
 	return answer
 
 
-func _search_of(player_id: StringName, seen: PackedFloat64Array) -> GSBotSearch:
+func _make_search(player_id: StringName, seen: PackedFloat64Array) -> GSBotSearch:
 	if not _searches.has(player_id):
 		_searches[player_id] = _new_search(settings().profile)
 	var search := _searches[player_id]
 	for n in mini(seen.size(), search.places.size()):
-		var place: Dictionary = search.places[n]
+		var place: Dictionary[Variant, Variant] = search.places[n]
 		if float(place["seen_at"]) != seen[n]:
 			place["seen_at"] = seen[n]
 			place["heard_at"] = -INF
 	return search
 
 
-func _places_of(search: GSBotSearch) -> Array[Variant]:
+func describe_search(search: GSBotSearch) -> Array[Variant]:
 	var at := PackedVector3Array()
 	var seen := PackedFloat64Array()
 	for place: Dictionary in search.places:
@@ -285,16 +241,9 @@ func _new_search(profile: GSBotProfile) -> GSBotSearch:
 
 
 ## What stand-in [param player_id] is up to: [code]{mode, spot: {kind, at}, goal, prey, target}[/code]; empty for none.
-func thinking(player_id: StringName) -> Dictionary:
-	if _minds == null:
-		return {}
-	var row: Array = _minds.mind(player_id)
-	if row.is_empty():
-		return {}
-	var spot := {}
-	if StringName(row[1]) != &"":
-		spot = {"kind": row[1], "at": row[2]}
-	return {"mode": row[0], "spot": spot, "goal": row[3], "prey": row[4], "target": row[5]}
+# native-twin: GSSimPropMinds.thinking
+func thinking(player_id: StringName) -> Dictionary[Variant, Variant]:
+	return _minds.thinking(String(player_id)) if _minds != null else {}
 
 
 func describe() -> Dictionary:
@@ -302,7 +251,7 @@ func describe() -> Dictionary:
 		"spots": spots.size(),
 		"survey_ms": snappedf(survey_ms, 0.1),
 		"nav": nav.describe(),
-		"bots": _bot_ids().size(),
+		"bots": describe_ids().size(),
 		"tests_on_props": tests_on_props,
 		"tests_on_furniture": tests_on_furniture,
 	}
@@ -312,16 +261,16 @@ func describe_lines() -> PackedStringArray:
 	var lines := PackedStringArray(["bots  %d places surveyed in %.0f ms; tests: %d on props, %d on furniture" % [
 		spots.size(), survey_ms, tests_on_props, tests_on_furniture]])
 	lines.append_array(nav.describe_lines())
-	for id in _bot_ids():
+	for id in describe_ids():
 		var mind := thinking(id)
 		var spot: Dictionary = mind.get("spot", {})
 		var _l := lines.push_back("  %-10s %-8s %s %s" % [id, mind.get("mode", &"-"), spot.get("kind", "-"), spot.get("at", "-")])
 	return lines
 
 
-func _bot_ids() -> Array[StringName]:
+func describe_ids() -> Array[StringName]:
 	var ids: Array[StringName] = []
-	var players: Dictionary = game.get("players")
+	var players: Dictionary[Variant, Variant] = game.get("players")
 	for id: StringName in players:
 		if (players[id] as PhPlayer).is_bot:
 			ids.append(id)

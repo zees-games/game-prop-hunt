@@ -114,7 +114,7 @@ func reset() -> void:
 	tests_on_furniture = 0
 
 
-func forget(_player_id: StringName) -> void:
+func on_left(_player_id: StringName) -> void:
 	pass
 
 

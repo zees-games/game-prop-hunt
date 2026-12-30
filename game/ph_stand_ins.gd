@@ -3,6 +3,8 @@ extends RefCounted
 ## The stand-ins' asks of gs-sim ([code]GSSimStandIns[/code]): hiding places, and kin round each piece.
 
 const PhPaths := preload("ph_paths.gd")
+## No place to pick.
+const NONE: Array[Variant] = []
 
 ## How many of its kind make a place as good as it gets (ph_bots_survey.gd's KIN_FULL).
 var _full: int = 0
@@ -88,14 +90,7 @@ func _send(spots: Array[Dictionary]) -> bool:
 
 
 ## The places that pass, copies of the places that pass, scored, in the order surveyed.
-func pool(spots: Array[Dictionary], at: Vector3, near: float, kind: StringName, bad: PackedInt32Array, snug: bool) -> Array:  # perf-lint: allow untyped_array a pick, not a tick
-	var out: Array = []  # perf-lint: allow all a pick, not a tick
+func pool(spots: Array[Dictionary], at: Vector3, near: float, kind: StringName, bad: PackedInt32Array, snug: bool) -> Array[Variant]:
 	if not hides(spots):
-		return out
-	var code := -1 if kind == &"" else _code(kind)
-	var picked: PackedInt32Array = _table.call(&"pool", at, near, code, bad, snug)  # perf-lint: allow dynamic_call a pick, not a tick
-	for i in picked:
-		var scored := spots[i].duplicate()  # perf-lint: allow alloc a pick, not a tick
-		scored["exposure"] = float(_table.call(&"scored", i))  # perf-lint: allow dynamic_call a pick, not a tick
-		out.append(scored)
-	return out
+		return NONE
+	return _table.picks(spots, at, near, -1 if kind == &"" else _code(kind), bad, snug)

@@ -1,3 +1,5 @@
+<p align="right"><a href="README.md">← Back to docs</a></p>
+
 # The HUD and the menus
 
 The one-line rules are in [CLAUDE.md](../CLAUDE.md).

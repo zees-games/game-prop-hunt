@@ -1,3 +1,5 @@
+<p align="right"><a href="README.md">← Back to docs</a></p>
+
 # Visual QA
 
 Every person, hunter weapon and catalogue prop gets its own test scene, recorded frame by frame at 60 fps and judged from the frames. The harness is gs-game's (`addons/gs_game/docs/visual-qa.md` in the gs-game repo); this game only supplies `tools/visual_qa.gd`, a subclass of `GSGameVisualQaCapture`, and a three-line `tools/visual_qa_shot.sh`. The outside cameras are the shared `GSGameVisualQaViews`.

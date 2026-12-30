@@ -48,14 +48,9 @@ func _seat(players: Dictionary) -> void:  # perf-lint: allow untyped_array the g
 	_rows.call(&"set_rows", controllers, nodes)  # perf-lint: allow dynamic_call an addon script older pins lack; once per join
 
 
-## Ticks everybody alive and in play: GSSimRosterStep.props gathers who moves, at what pace and whose hitboxes follow,
-## one native call walks them, then the loose disguises' hitboxes are fitted.
-func tick(tick_number: int, delta: float) -> void:
-	var gathered: Array = _step.props(_seated, delta)
-	_rows.on = gathered[0]
-	_rows.scales = gathered[1]
-	_rows.after_rows = gathered[2]
-
-	var due: PackedInt64Array = _rows.call(&"tick", tick_number, delta)  # perf-lint: allow dynamic_call an addon script older pins lack; once a tick
-	for row in due:
-		_seated[row].refit()
+## Ticks everybody alive and in play in one native call: who moves, at what pace and whose hitboxes follow, the walk, then
+## the loose disguises' hitboxes ([method PhPlayer.refit]).
+# native-twin: GSSimRosterStep.run_props
+func tick(players: Dictionary[Variant, Variant], tick_number: int, delta: float) -> void:
+	if delta > 0.0 and ready(players):
+		_step.run_props(_rows, _seated, tick_number, delta)

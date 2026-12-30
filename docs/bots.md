@@ -1,3 +1,5 @@
+<p align="right"><a href="README.md">← Back to docs</a></p>
+
 # Bots
 
 The stand-ins are `game/ph_bots.gd`, built on gs-bot: its settings (`bot_difficulty` and every `bot_*` cvar, solo at the console too), its view turning and trigger (`GSBotAim`), and its hiding helpers (`GSBotNav`, `GSBotHiding`, `GSBotSearch`). `PhGame._drive_bots` calls `bots.drive()` before the bodies move; `_bot_shoot` and `_bot_aim_of` are kept as thin wrappers for the suites.

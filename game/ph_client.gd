@@ -1,6 +1,8 @@
 extends "ph_client_settings.gd"
 
 const PhRoundFrame := preload("ph_round_frame.gd")
+## The killcam's frame while there is nothing to record.
+const NO_SHOT: Dictionary[Variant, Variant] = {}
 const KillPovView := preload("ph_kill_pov_view.gd")
 const PhBreakFx := preload("ph_break_fx.gd")
 const PhServices := preload("ph_services.gd")
@@ -1458,7 +1460,7 @@ static func present_frame(
 		return 0
 
 	var period := p_game.config.beacon_period if p_game.config != null else 2.0
-	var native := PhRoundFrame.native()
+	var native := PhRoundFrame.native
 
 	if native == null:
 		return 0
@@ -1639,7 +1641,7 @@ func _present_flashlights() -> void:
 	var own_eye := not third_person and not is_spectating()
 	if _eye_light != null:
 		var _allowed: bool = _eye_light.step(flash, flash_crowd, player, game.players, camera, own_eye, game.map_id_str(), _flash_msec)
-	var native := PhRoundFrame.native()
+	var native := PhRoundFrame.native
 	if native != null:
 		native.lights(game.players, player, own_eye, true, flash_crowd)
 
@@ -1653,7 +1655,8 @@ func _make_flashlights() -> void:
 		flash.handle_input = false
 		flash.authoritative = false
 		flash.audio = _flash_audio_ref()
-		flash.switch_requested.connect(_on_flash_switch)
+		if not flash.switch_requested.is_connected(_on_flash_switch):
+			flash.switch_requested.connect(_on_flash_switch)
 		camera.add_child(flash)
 	if flash_crowd == null:
 		flash_crowd = GSFlashlightCrowd.new()
@@ -1699,10 +1702,8 @@ func _toy_sound(id: StringName, at: Vector3, strength: float) -> void:
 
 
 ## One recorded frame of everybody, for the killcam.
-func _killcam_shot() -> Dictionary:
-	var native := PhRoundFrame.native()
-
-	if native == null or game == null:
-		return {}
-
-	return native.shot(game.players.values(), net != null and net.is_running(), player)
+# native-twin: GSSimRoundFrame.shot
+func _killcam_shot() -> Dictionary[Variant, Variant]:
+	if PhRoundFrame.native == null or game == null:
+		return NO_SHOT
+	return PhRoundFrame.native.shot(game.players.values(), net != null and net.is_running(), player)

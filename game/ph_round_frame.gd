@@ -12,40 +12,27 @@ const PLAIN := Color(0.7, 0.7, 0.7)
 ## gs-sim's WATCHERS, PROPS and RIGS.
 const FLAGS := 1 | 4 | 8
 
-static var _native: Object = null
-static var _asked := false
 static var _alone := GSHumanoidFigureBatch.new()
+## The shared native pass, or null (said once) without the gs-sim library.
+static var native: RefCounted = _make_native()
 
 ## The shared native pass, or null (said once) without the gs-sim library.
-static func native() -> Object:
-	if _native != null or _asked:
-		return _native
-
-	_asked = true
-
-	if not GSSim.has(&"round_frame"):
-		push_error("[ph] drawing the players needs gs-sim's round_frame: install the gs-sim library")
+static func _make_native() -> RefCounted:
+	var made: RefCounted = GSNativeHooks.make(&"GSSimRoundFrame", "prop hunt's players are not drawn")
+	if made == null:
 		return null
-
-	_native = ClassDB.instantiate(GSSim.MODULES[&"round_frame"])
-	var slots := {}
-
+	var slots: Dictionary[Variant, Variant] = {}
 	for def in ZeeWeaponPack.weapons():
 		slots[def.id] = def.slot
-
-	_native.setup(
+	made.setup(
 		FLAGS, Vector2(1.6, 1.6), GSHumanoidFigure.AIM_LIMIT, ZeeWeaponNet.FIRE_SEQ_WRAP, PackedColorArray(TEAM_COLOURS), PLAIN, slots
 	)
-	return _native
+	return made
 
 
 ## Draws one player outside the frame loop: a tool, a suite.
+# native-twin: GSSimRoundFrame.one
 static func one(body: Node, hidden: bool, at: Vector3, colour: Color, batch: GSHumanoidFigureBatch) -> bool:
-	var pass_native := native()
-
-	if pass_native == null:
-		return false
-
-	return pass_native.one(
+	return native != null and native.one(
 		body, hidden, at, colour, body.get_process_delta_time(), batch if batch != null else _alone
 	)
