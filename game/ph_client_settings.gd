@@ -193,9 +193,7 @@ func _build_settings() -> void:
 	GSLog.result(CHANNEL, "avatar actions", platform.add_avatar_actions(net, _avatar_figure))
 	# Disguised, the keys do nothing and send nothing: there is no figure to play on, and the others would draw none.
 	if platform.avatar_actions != null:
-		var menus_block := platform.avatar_actions.blocked_fn
-		platform.avatar_actions.blocked_fn = func() -> bool:
-			return (menus_block.is_valid() and bool(menus_block.call())) or (player != null and player.is_disguised())
+		platform.avatar_actions.blocked_fn = Callable(self, &"actions_blocked")
 	_add_noblock_and_workbench()
 	# Walking is off while the cover is up, a menu is open or a line is typed: the sampler polls
 	# the keyboard.

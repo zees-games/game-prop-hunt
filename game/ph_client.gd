@@ -723,7 +723,7 @@ func _build_hud() -> void:
 	hud.name = "Hud"
 	hud.key_fn = _key
 	# The counter reads the gun the hunter sees (corrected from the server's by correct_drawn).
-	hud.weapons_fn = func() -> ZeeWeaponRig: return weapons
+	hud.weapons_fn = Callable(self, &"get").bind(&"weapons")
 	add_child(hud)
 
 
@@ -748,7 +748,7 @@ func _build_killcam() -> void:
 	killcam.shot_fn = _killcam_shot
 	killcam.colour_fn = _killcam_colour
 	killcam.seconds_fn = func() -> float: return _killcam_sec if _killcam_sec >= 0.0 else game.config.killcam_seconds
-	killcam.camera_mode_fn = func() -> int: return _killcam_camera
+	killcam.camera_mode_fn = Callable(self, &"get").bind(&"_killcam_camera")
 	killcam.world_mask = game.physics.layer_mask(&"world") | game.physics.layer_mask(&"prop") if game.physics != null else 1
 	killcam.over.connect(func(_skipped: bool) -> void: _reveal_round())
 	add_child(killcam)
