@@ -580,6 +580,7 @@ func _wire_progress(world: PhGame) -> void:
 	)
 
 
+@warning_ignore("native_method_override")
 func _on_say_requested(peer_id: int, channel_id: StringName, text: String) -> void:
 	var said: GSResult = services.call("say", peer_id, channel_id, text)
 
