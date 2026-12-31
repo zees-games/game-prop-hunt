@@ -1,7 +1,6 @@
 extends GSSimPhPlayer
 const _disguise_type := GSPropDisguise
 
-const PhRoundFrame := preload("ph_round_frame.gd")
 const PhConfig := preload("ph_config.gd")
 const PhController := preload("ph_controller.gd")
 const PhFigure := preload("ph_figure.gd")
@@ -20,12 +19,6 @@ const BODY_RADIUS := 0.35
 const BODY_HEIGHT := 1.8
 const BODY_CROUCH := 0.95
 const BODY_STEP := 0.4
-
-const ROSTER_WALK := "res://addons/gs_player_controller/fp/nodes/gs_fps_roster_walk.gd"
-
-## gs-player-controller's roster walk (its API 79), one for all players, while `native_walk` is on. Null on an older addon.
-static var walk: RefCounted = null
-static var _walk_looked := false
 
 @export var player_id: StringName = &"local"
 @export var display_name: String = "Player"
@@ -132,7 +125,6 @@ var mirror_switching: bool = false
 var mirror_fired: int = 0
 var mirror_fire_kind: int = 0
 var _seen_fire_seq: int = -1
-static var _slots: Dictionary = {}
 
 var tick_rate: int = 64:
 	set(value):
@@ -219,69 +211,11 @@ static func register_actions(p_sampler: GSFpsSampler = null) -> void:
 	InputMap.action_add_event(walk, shift)
 
 
-## One simulated tick. On the server and offline; a client predicts through its behaviour.
+# The tick itself (the command, the aimed pace, the walk), the eyes, the hull's height and the weapon in hand are gs-sim's `GSSimPhPlayer`.
+
 ## Offline only: puts the client's buttons (fire, alt, reload) on the command [member sampler] has just made, stamped after sampling,
 ## or a fresh sample overwrote them and no hunter's trigger ever reached the rig (docs/history.md).
 var command_stamp: Callable = Callable()
-
-
-func simulate(tick: int, delta: float) -> void:
-	if not before_tick(delta):
-		return
-
-	step_controller(tick, delta, true)
-	global_position = controller.state.position
-
-
-## What comes before the controller's tick: the command. False when this body does not move this tick.
-# hot-script: the game's own key sampling and load gate, as simulate did it
-func before_tick(delta: float) -> bool:
-	# The world calls this by name, so a body the load gate froze is skipped here.
-	if is_inside_tree() and not can_process():
-		return false
-
-	if sampler != null:
-		# Settling under the cover runs the body with its input off (falls, lands, no keys).
-		var gate := GSLoadGate.of(self) if is_inside_tree() else null
-		var sampled := sampler.sample(delta) if gate == null or gate.is_open() else GSFpsCommand.new()
-
-		if command_stamp.is_valid():
-			command_stamp.call(sampled)  # perf-lint: allow dynamic_call the client's own hook
-
-		controller.apply_command(sampled)
-
-	return true
-
-
-func delta_for_tick() -> float:
-	return 1.0 / float(maxi(tick_rate, 1))
-
-
-## The hull's height now: a prop's, or a person's.
-func hull_height() -> float:
-	return controller.tunables.stand_height if controller != null else BODY_HEIGHT
-
-
-func body_ready() -> bool:
-	return hitboxes != null and is_instance_valid(hitboxes)
-
-
-## Where this player's eyes are: a person's, or the middle-top of the prop they are.
-func eye_position() -> Vector3:
-	var height := EYE_HEIGHT
-
-	if is_disguised():
-		height = clampf(disguise.standing_size().y * 0.8, 0.2, 2.0)
-
-	return controller.state.position + Vector3(0.0, height, 0.0)
-
-
-## Which way they are looking, as a unit vector. From yaw and pitch, never a camera.
-func aim_direction() -> Vector3:
-	var view := Basis.from_euler(Vector3(
-		deg_to_rad(controller.state.pitch), deg_to_rad(controller.state.yaw), 0.0
-	))
-	return -view.z
 
 
 ## The way the prop they are faces: their view, or what it was locked at.
@@ -328,12 +262,6 @@ func build_hitboxes(combat: GSCombatManager) -> void:
 	hitboxes.refresh()
 	hitboxes.register_with(combat, entity_id)
 	_fit_hitboxes()
-
-
-## Every tick on the authority: the prop's hitbox follows the view while it is not locked.
-func refit() -> void:
-	if is_disguised() and not disguise.locked:
-		_fit_hitboxes()
 
 
 ## The duck-typed lookup gs-weapon's player bridge asks a carrier for.
@@ -417,12 +345,6 @@ func present_beacon(delta: float, at: Vector3, local_view: bool, period: float) 
 var _motion: Dictionary = {}  # perf-lint: allow untyped_array the native figure takes it untyped
 
 
-## Draws this player for one frame at [param at]: their own body, or the prop they are, or
-## nothing. Returns whether anything was shown.
-func present_body(hidden: bool, at: Vector3, team_colour: Color, batch: GSHumanoidFigureBatch = null) -> bool:
-	return PhRoundFrame.one(self, hidden, at, team_colour, batch)
-
-
 ## Makes the figure, or rebuilds it in the current avatar and [param team_colour]. gs-sim's round frame calls it when a body
 ## to be drawn has none, or wears the wrong one.
 func build_figure(team_colour: Color) -> void:
@@ -485,37 +407,6 @@ func note_dealt(weapon_id: StringName, round_number: int) -> void:
 		dealt.append(weapon_id)
 
 
-## The id of the weapon in this player's hand now (the killer's screen in a killcam records it), or &"".
-func held_id() -> StringName:
-	var rig := _rig()
-	if rig != null and rig.arsenal != null:
-		var def := rig.arsenal.current_def()
-		return def.id if def != null else &""
-	return held_by_slot(dealt, mirror_slot) if mirrored else &""
-
-
-static func held_by_slot(ids: Array[StringName], slot: int) -> StringName:
-	if slot <= 0 or ids.is_empty():
-		return &""
-
-	if _slots.is_empty():
-		for def in ZeeWeaponPack.weapons():
-			_slots[def.id] = def.slot
-
-	for id in ids:
-		if int(_slots.get(id, -1)) == slot:
-			return id
-
-	return &""
-
-
-func _rig() -> ZeeWeaponRig:
-	if weapons != null:
-		return weapons
-
-	return get_node_or_null(^"Weapons") as ZeeWeaponRig
-
-
 ## What this person's own first-person arms wear: the body others see, in [param team_colour] on the top.
 func arms_look(team_colour: Color) -> GSHumanoidLook:
 	return GSPlayerFigure.side_look(_atlas(), team_colour)
@@ -545,39 +436,3 @@ func describe() -> Dictionary:
 		"flashlight": flashlight,
 		"points": points,
 	}
-
-
-## The motor's tick at the weapon's ADS pace while the rig says it is aimed. The server, offline and a predicting client all come through here
-## and read the same rig rule, so the prediction agrees. The top speed is scaled for the one tick and put back (the tunables are shared).
-## [param served]: the server's own tick, which may go through [member walk]. A client's replay never does.
-func step_controller(tick: int, delta: float, served: bool = false) -> void:
-	var tunables := controller.tunables
-	var scale := aim_scale()
-
-	if tunables == null or scale >= 1.0:
-		_tick_controller(tick, delta, served)
-		return
-
-	var kept := tunables.max_speed
-	tunables.max_speed = kept * scale
-	_tick_controller(tick, delta, served)
-	tunables.max_speed = kept
-
-
-## What an aimed weapon leaves of the top speed; 1 when it is not aimed.
-# hot-script: one read of the weapon rig, which is a script
-func aim_scale() -> float:
-	var rig := _rig()
-	return clampf(rig.ads_move_scale(), 0.05, 1.0) if rig != null else 1.0
-
-
-func _tick_controller(tick: int, delta: float, served: bool) -> void:
-	var walking := served and config != null and config.native_walk
-	if walking and not _walk_looked:
-		_walk_looked = true
-		if ResourceLoader.exists(ROSTER_WALK):
-			walk = (load(ROSTER_WALK) as GDScript).new()
-	if walk == null or not walking:
-		controller.simulate_tick(tick, delta)
-		return
-	var _walked: bool = walk.call(&"tick", controller, tick, delta)  # perf-lint: allow dynamic_call an addon script older pins lack

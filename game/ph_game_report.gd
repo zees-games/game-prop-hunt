@@ -5,20 +5,6 @@ const PhPlayer := preload("ph_player.gd")
 ## What [PhGame] reports about itself and about a hit, kept out of the simulation file: the death a body gets, the hit confirmations, the describe text.
 
 
-## Whether nothing solid is between two points: the walls, and with [param furniture] the map's props as well.
-static func clear_between(world: World3D, physics: Object, from: Vector3, to: Vector3, furniture: bool) -> bool:
-	if world == null:
-		return true
-
-	var query := PhysicsRayQueryParameters3D.create(from, to)
-	query.collision_mask = physics.layer_mask(&"world") if physics != null else 1
-
-	if furniture and physics != null:
-		query.collision_mask |= physics.layer_mask(&"prop")
-
-	return world.direct_space_state.intersect_ray(query).is_empty()
-
-
 ## The `describe_lines` of a [PhGame] (passed untyped: this file cannot name it without a cycle).
 static func describe_lines(game: Variant) -> PackedStringArray:
 	var lines := PackedStringArray(["prophunt, round %d" % game.round_number])

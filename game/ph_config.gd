@@ -273,9 +273,6 @@ extends GSConfig
 @export var progress_directory: String = ""
 @export var report_progress: bool = false
 
-## A single controller's `simulate` (a suite, a replay) goes through the roster walk too; off is the controller's own tick there. The server's tick always walks everybody natively.
-@export var native_walk: bool = true
-
 
 ## The movement numbers a client predicts with, in the order the HELLO carries them (the bool is [member auto_bunny_hop]).
 func movement_floats() -> PackedFloat32Array:

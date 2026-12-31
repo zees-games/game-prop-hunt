@@ -157,7 +157,6 @@ func _run() -> void:
 ## query only works inside the step; a new caller fails here until listed in gs-physics docs/threading.md.
 const QUERY_FUNCS := {
 	"game/ph_game.gd": ["_look", "_make_room"],
-	"game/ph_game_report.gd": ["clear_between"],
 	"game/ph_bots_survey.gd": ["_los", "_los_prepare"],  # the bots' sight ray: the space bound once, rays from _step
 	"game/ph_bots.gd": ["drive"],  # binds the stand-ins' sight ray to the space, from _step via _drive_bots
 	"game/ph_client.gd": ["_process"],

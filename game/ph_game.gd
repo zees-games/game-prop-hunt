@@ -578,10 +578,6 @@ func remove_player(player_id: StringName) -> void:
 	player_removed.emit(player_id)
 
 
-func team_of(player_id: StringName) -> int:
-	return int(sides.get(player_id, 0))
-
-
 ## The side id gs-team's block rules compare ("" for none): props with props, hunters with hunters.
 func team_of_side(player_id: Variant) -> Variant:
 	var side := team_of(StringName(str(player_id)))
@@ -606,24 +602,6 @@ func side_colour(side: int) -> Color:
 ## behind its loading cover. True for anybody the gate does not know.
 func can_be_harmed(player_id: StringName) -> bool:
 	return not harm_gate.is_valid() or bool(harm_gate.call(player_id))
-
-
-## How many of a side are up and in the round.
-func alive_on(side: int) -> int:
-	if not authoritative:
-		if side == PROPS and remote_props >= 0:
-			return remote_props
-		if side == HUNTERS and remote_hunters >= 0:
-			return remote_hunters
-	var all := _all
-	return int(all.left(players, sides, side)) if all != null else 0
-
-
-func sides_are_playable() -> bool:
-	if not authoritative:
-		return remote_playable
-
-	return players.size() >= 2
 
 
 # hot-script: runs once, when the match starts
@@ -973,18 +951,6 @@ func rounds_left_on_map() -> int:
 	return maxi(config.rounds_per_map - _rounds_on_map, 1)
 
 
-## How long the props get to hide: the map's, under the server's.
-func hide_limit() -> float:
-	var asked := float(map_doc.get("hide_seconds", 0.0)) if not start_changes.has("ph_hide_seconds") else 0.0
-	return minf(asked, config.hide_seconds) if asked > 0.0 else config.hide_seconds
-
-
-## How long the hunters get to seek: the map's, under the server's ceiling.
-func round_limit() -> float:
-	var asked := float(map_doc.get("round_seconds", 0.0)) if not start_changes.has("ph_round_seconds") else 0.0
-	return minf(asked, config.round_seconds) if asked > 0.0 else config.round_seconds
-
-
 ## The phase clock and the round check, which run every tick, are gs-sim's.
 static var _clock: RefCounted = GSNativeHooks.make(&"GSSimRoundClock", "no round moves on")
 
@@ -1252,36 +1218,9 @@ func current_tick() -> int:
 	return _tick
 
 
-## Simulated seconds, from the tick. What every timer in the game counts.
-func _now() -> float:
-	return float(_tick) / float(maxi(tick_rate, 1))
-
-
-## Somebody below the map is out. A height test, not a trigger volume: something falling fast
-## crosses a thin trigger between two ticks without ever being inside it.
-func _watch_world() -> void:
-	var all := _all
-	if all == null or map == null or map.doc.is_empty() or phase == Phase.IDLE:
-		return
-	var fallen: Array[Variant] = all.fallen(players, map.kill_height())
-	for id: StringName in fallen:
-		# a death may end the round: whoever is left falls in the next one
-		if phase == Phase.IDLE:
-			return
-		var player: PhPlayer = players[id]
-		var fall := GSDamage.make(0, player.entity_id, player.health.max_health * 10.0, null)
-		fall.tick = _tick
-		fall.context = {"why": DIED_FELL}
-		var _applied := combat.apply_damage(fall)
-
-
 ## How fast a blast throws a toy at its centre (nothing at its edge), whatever the toy weighs:
 ## game-fatal-contact's number, so a ball goes as far from a frag in both games.
 const BLAST_TOY_SPEED := 12.0
-
-
-func delta_for_tick() -> float:
-	return 1.0 / float(maxi(tick_rate, 1))
 
 
 func set_tick_rate(rate: int) -> bool:
@@ -1299,30 +1238,11 @@ func set_tick_rate(rate: int) -> bool:
 	return true
 
 
-## The game clock in seconds, for the bots' aim.
-func _bot_now() -> float:
-	return float(_tick) / float(maxi(tick_rate, 1))
-
-
-func _clear_between(from: Vector3, to: Vector3, furniture: bool = false) -> bool:
-	return PhGameReport.clear_between(get_world_3d(), physics, from, to, furniture)
-
-
 ## Hunters take a gun by walking over it: there is no use key to press, and a hunter has to keep their eyes up.
 static func _walk_over_drops() -> GSWeaponDropRules:
 	var rules := GSWeaponDropRules.new()
 	rules.auto_pickup = true
 	return rules
-
-
-func seconds_left() -> float:
-	match phase:
-		Phase.HIDE:
-			return maxf(hide_limit() - phase_elapsed, 0.0)
-		Phase.SEEK:
-			return maxf(round_limit() - seek_elapsed, 0.0)
-		_:
-			return 0.0
 
 
 func describe() -> Dictionary:
