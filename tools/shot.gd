@@ -516,7 +516,7 @@ func _view_hunter(game: PhGame, local: PhPlayer) -> void:
 			float((hud.get("scope") as Control).get("fraction")), camera.fov])
 		# What the command says, and what the body and its rig made of it (the aim bit, the pace).
 		await _frames(30)
-		print("aim bit: sent %s, body %s, rig pace %.2f" % [_client.call("_aim_sent"), local.aiming,
+		print("aim bit: sent %s, body %s, rig pace %.2f" % [_client.get("_aiming"), local.aiming,
 			local.weapons.ads_move_scale() if local.weapons != null else 1.0])
 	# Still held when the picture is taken: a flash lasts a few frames.
 	# Slowed, because a software renderer draws a few frames a second and a flash lasts a
