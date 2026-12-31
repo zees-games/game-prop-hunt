@@ -1,4 +1,4 @@
-extends Node3D
+extends GSSimPropFlightNode
 
 const PhProjectiles := preload("ph_projectiles.gd")
 
@@ -24,28 +24,6 @@ func _ready() -> void:
 	top_level = true
 
 
-func _process(_delta: float) -> void:
-	present()
-
-
-## Moves every drawn node to where its entry is, adding and freeing as they come and go. Public
-## so a suite can step it with no frame.
-func present() -> void:
-	if _flight == null:
-		return
-
-	var live: Array = projectiles.flying() if projectiles != null else []
-	if live.is_empty() and _drawn.is_empty():
-		return
-
-	for i: int in _flight.present(live, _drawn):
-		var f: PhProjectiles.Flying = live[i]
-		var node := _make(f)
-		add_child(node)
-		node.global_position = f.position
-		_drawn[f] = node
-
-
 func drawn_count() -> int:
 	return _drawn.size()
 
@@ -54,58 +32,3 @@ func clear() -> void:
 	for node in _drawn.values():
 		(node as Node3D).queue_free()
 	_drawn.clear()
-
-
-func _make(f: PhProjectiles.Flying) -> Node3D:
-	var root := Node3D.new()
-	root.name = "Grenade"
-
-	var art: Variant = ZeeWeaponArtTable.table().get(f.spawn.id)
-
-	if art is ZeeWeaponArt and (art as ZeeWeaponArt).has_model():
-		var model := ZeeModelCache.instantiate((art as ZeeWeaponArt).model_path)
-
-		if model != null:
-			var placed := (art as ZeeWeaponArt).world_transform()
-			placed.origin = Vector3.ZERO
-			model.transform = placed
-			root.add_child(model)
-			root.add_child(_fuse_light())
-			return root
-
-	root.add_child(_round())
-	return root
-
-
-func _fuse_light() -> OmniLight3D:
-	var light := OmniLight3D.new()
-	light.name = "Fuse"
-	light.light_color = FUSE_COLOUR
-	light.light_energy = 2.2
-	light.omni_range = 1.6
-	light.position = Vector3(0.0, 0.15, 0.0)
-	light.shadow_enabled = false
-	return light
-
-
-## A small hot sphere with a light: anything without a model.
-func _round() -> Node3D:
-	if _round_mesh == null:
-		_round_mesh = SphereMesh.new()
-		_round_mesh.radius = ROUND_RADIUS
-		_round_mesh.height = ROUND_RADIUS * 2.0
-		_round_material = StandardMaterial3D.new()
-		_round_material.albedo_color = ROUND_COLOUR
-		_round_material.emission_enabled = true
-		_round_material.emission = ROUND_COLOUR
-		_round_material.emission_energy_multiplier = 3.0
-		_round_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-
-	var holder := Node3D.new()
-	var mesh := MeshInstance3D.new()
-	mesh.mesh = _round_mesh
-	mesh.material_override = _round_material
-	mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	holder.add_child(mesh)
-	holder.add_child(_fuse_light())
-	return holder

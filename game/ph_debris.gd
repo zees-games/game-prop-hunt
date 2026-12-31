@@ -1,4 +1,4 @@
-extends Node3D
+extends GSSimPropDebrisNode
 
 ## A piece of furniture shot to bits: its own meshes as loose pieces plus a few chips in its colour, thrown from the shot and gone after seconds. Drawn only (a client).
 ## They collide with the building and nothing else (world layer): a piece a player could stand on would be one the server does not know of, and the decoy check reads the furniture the server built.
@@ -78,13 +78,3 @@ func _body(world_mask: int, size: Vector3) -> RigidBody3D:
 	body.add_child(shape)
 	_bodies.append(body)
 	return body
-
-
-func _process(delta: float) -> void:
-	_age += delta
-	if pop_seconds > 0.0:
-		if _flight != null:
-			_flight.shrink(_pieces, 1.0 - _age / pop_seconds)
-	_left -= delta
-	if _left <= 0.0:
-		queue_free()
