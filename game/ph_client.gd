@@ -397,17 +397,9 @@ func _hear_the_world() -> void:
 			chat.notice(why)
 			if audio != null:
 				var _denied := audio.deny())
-	game.weapon_layer.lost.connect(func(id: StringName, weapon: StringName) -> void:
-		if id == &"local":
-			_on_weapon_lost(_watch_id, weapon))
-	game.weapon_layer.picked.connect(func(id: StringName, weapon: StringName) -> void:
-		if id == &"local":
-			_on_armed(_watch_id, weapon))
-	game.player_armed.connect(func(id: StringName, weapon: StringName) -> void:
-		if id == &"local":
-			_on_armed(_watch_id, weapon)
-		else:
-			_hear_rig(game.players.get(id)))
+	game.weapon_layer.lost.connect(local_lost)
+	game.weapon_layer.picked.connect(local_picked)
+	game.player_armed.connect(player_armed)
 	game.side_changed.connect(func(id: StringName, _side: int) -> void:
 		if id == &"local":
 			_follow_side())
@@ -416,14 +408,6 @@ func _hear_the_world() -> void:
 ## The local world's ids are `local` for this keyboard and `u<session>` for everybody else.
 func _session(id: StringName) -> int:
 	return _watch_id if id == &"local" else PhNetBridge.session_of(id)
-
-
-func _hear_rig(armed: PhPlayer) -> void:
-	if armed == null or audio == null or armed.weapons == null:
-		return
-	if armed.weapons.used.is_connected(_on_rig_used.bind(armed)):
-		return
-	armed.weapons.used.connect(_on_rig_used.bind(armed))
 
 
 func _on_phase(phase: int) -> void:
@@ -545,23 +529,6 @@ func _on_decoy(amount: float) -> void:
 		hud.shout("That was furniture (-%d)" % int(ceilf(amount)), 1.0)
 
 
-func _on_armed(session_id: int, weapon_id: StringName) -> void:
-	if session_id != _watch_id:
-		return
-
-	_arm_locally(weapon_id)
-
-
-## A gun left the watched player's hands (thrown, or left where they fell): the drawn rig lets go of it too.
-func _on_weapon_lost(session_id: int, weapon_id: StringName) -> void:
-	if session_id != _watch_id or weapons == null:
-		return
-	var def := weapons.arsenal.catalogue.get_def(weapon_id)
-	if def != null:
-		var empty: Array[int] = []
-		var _gone := weapons.arsenal.drop_from_slot(def.slot, empty)
-
-
 func _arm_locally(weapon_id: StringName = &"") -> void:
 	if player == null:
 		return
@@ -610,24 +577,6 @@ func _arm_locally(weapon_id: StringName = &"") -> void:
 	weapons.used.connect(drawn_used)
 
 	_select_locally(weapon_id)
-
-
-func _give_locally(weapon_id: StringName) -> void:
-	if weapons == null or weapon_id == &"":
-		return
-	var given := weapons.give(weapon_id)
-	if not given.ok:
-		GSLog.warn(CHANNEL, "the drawn rig refused a weapon", {"weapon": String(weapon_id), "why": given.error.message})
-
-
-func _select_locally(weapon_id: StringName) -> void:
-	if weapons == null or weapon_id == &"" or _slot != 0:
-		return
-
-	var def := weapons.arsenal.catalogue.get_def(weapon_id)
-
-	if def != null:
-		_slot = def.slot
 
 
 func _disarm_locally() -> void:
