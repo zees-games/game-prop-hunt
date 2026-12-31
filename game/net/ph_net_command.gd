@@ -26,43 +26,12 @@ var slot: int = 0
 ## a server of a build before this one reads the next input from the wrong bit, so client and server must be the same build (see docs/design.md "Aim on the wire").
 var aim: bool = false
 
-func _write(writer: GSNetWriter) -> void:
-	move.write(writer)
-	writer.write_uint(clampi(slot, 0, (1 << SLOT_BITS) - 1), SLOT_BITS)
-	writer.write_bool(aim)
-
-
-## [method _read] as rows of kind, bits, min and max ([code]GSNetReader.Field[/code] by number), so gs-sim reads a packet's commands in one call.
-## Change it with [method _write]: a debug build says so when the two differ.
-const _WIRE_ROWS: PackedFloat64Array = [
-	0, SLOT_BITS, 0, 0,
-	1, 0, 0, 0,
-]
-const _WIRE_NAMES: PackedStringArray = ["slot", "aim"]
-
-
 func _wire_layout() -> PackedFloat64Array:
-	# Empty with an older gs-player-controller: _read reads.
-	return move.call(&"wire_layout", _WIRE_ROWS) if move.has_method(&"wire_layout") else PackedFloat64Array()  # perf-lint: allow dynamic_call once per script, an older addon lacks it
+	return stock_layout()
 
 
 func _wire_names() -> PackedStringArray:
-	return move.call(&"wire_names", "move", _WIRE_NAMES) if move.has_method(&"wire_names") else PackedStringArray()  # perf-lint: allow dynamic_call once per script, an older addon lacks it
-
-
-func _read(reader: GSNetReader) -> void:
-	move = GSFpsCommand.new()
-	move.read(reader)
-	slot = reader.read_uint(SLOT_BITS)
-	aim = reader.read_bool()
-
-
-## Not optional. Quantisation bounds each field; it cannot bound the relationship between
-## them, and a move vector of (1, 1) is 41% more speed than anybody else — a prop that crosses
-## a room before a hunter can turn round.
-func _sanitise() -> void:
-	move.sanitise()
-	slot = clampi(slot, 0, (1 << SLOT_BITS) - 1)
+	return stock_names()
 
 
 func _equals(other: GSNetInput) -> bool:

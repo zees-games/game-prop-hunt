@@ -5,6 +5,7 @@ const PhEvents := preload("ph_events.gd")
 ## Anything the authority tells a client that is not a snapshot. Reliable, to clients.
 
 const NAME := &"ph.event"
+const _kind_limit := PhEvents.Kind.size()
 const KIND_BITS := 5
 ## Room for the largest MAP a reader accepts ([constant PhEvents.MAP_BYTES]) and its length.
 ## A body past the cap is read as EMPTY with no error, so a delivered client gets a MAP of nothing and builds no map;
@@ -25,23 +26,6 @@ func _init(p_kind: int = 0, p_body: PackedByteArray = PackedByteArray()) -> void
 
 func _type_name() -> StringName:
 	return NAME
-
-
-func _write(writer: GSNetWriter) -> void:
-	writer.write_uint(kind, KIND_BITS)
-	writer.write_bytes(body)
-
-
-func _read(reader: GSNetReader) -> void:
-	kind = reader.read_uint(KIND_BITS)
-	body = reader.read_bytes(MAX_BODY)
-
-
-func _validate() -> GSResult:
-	if kind < 0 or kind >= PhEvents.Kind.size():
-		return GSResult.fail(GSError.CODE_INVALID, "Unknown event kind %d." % kind)
-
-	return GSResult.success(true)
 
 
 ## Whether every [enum PhEvents.Kind] fits in [constant KIND_BITS]. What a check reads: the writer
