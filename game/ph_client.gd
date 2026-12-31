@@ -1,5 +1,6 @@
 extends "ph_client_settings.gd"
 
+const FpsCommand := GSFpsCommand
 const PhRoundFrame := preload("ph_round_frame.gd")
 ## The killcam's frame while there is nothing to record.
 const NO_SHOT: Dictionary[Variant, Variant] = {}
@@ -1012,74 +1013,10 @@ func open_taunts() -> void:
 	settings.menu.open_picker(items, "Taunt")
 
 
-func _physics_process(delta: float) -> void:
-	if _offline:
-		_drive_offline()
-		return
-
-	if net == null or not net.is_running() or bridge == null:
-		return
-
-	# The clock still advances; only the sampling waits, so the mouse does not pile up a turn
-	# behind the cover and the server sees an idle body until it lifts.
-	var move := _sampler.sample(delta) if _sampler != null and not _covered() else GSFpsCommand.new()
-	_stamp(move)
-
-	# Snapshots read since the last frame are reconciled before the clock moves: the replay runs to the clock's
-	# tick, and after `advance` that is a tick `predict_tick` has yet to simulate, so it was played twice.
-	net.flush_reconcile()
-
-	var ticks := net.clock.advance(delta)
-
-	for i in range(ticks):
-		if not net.clock.is_synced():
-			continue
-
-		bridge.client_tick(net.clock.input_tick() - (ticks - 1 - i), move, _slot, _aim_sent())
-
-	_drive_view_model(move)
-
-
-func _drive_offline() -> void:
-	if player == null or player.sampler == null:
-		return
-
-	var pending := player.controller.current_command
-
-	if pending != null:
-		_stamp(pending)
-		player.wanted_slot = _slot
-		player.aiming = _aim_sent()
-
-	_drive_view_model(pending)
-
-
-func _stamp(command: GSFpsCommand) -> void:
-	if command == null:
-		return
-
-	command.set_button(PhNetCommand.BUTTON_FIRE, _firing or (touch != null and touch.is_held(&"fire") and is_hunter() and not is_spectating()))
-	command.set_button(PhNetCommand.BUTTON_ALT, _alt)
-	command.set_button(PhNetCommand.BUTTON_RELOAD, _reloading)
-
-
 ## The drawn gun's commands: the two take turns, because a rig compares a command with the one before.
 var _gun_command := GSWeaponCommand.new()
 var _gun_command_last := GSWeaponCommand.new()
 var _gun_turn: RefCounted = GSNativeHooks.make(&"GSSimArmedTurn", "the drawn gun does not move")
-
-
-# native-twin: GSSimArmedTurn.drawn
-func _drive_view_model(command: GSFpsCommand) -> void:
-	if weapons == null or player == null or _gun_turn == null:
-		return
-	var gun := _gun_command_last
-	_gun_command_last = _gun_command
-	_gun_command = gun
-	var busy: bool = _gun_turn.drawn(
-			weapons, command, gun, _slot, _aim_sent(), game.round_number * 100000 + Engine.get_physics_frames())
-	_drawn_quiet = 0.0 if busy else _drawn_quiet + 1.0 / float(maxi(game.tick_rate, 1))
-	var _corrected := correct_drawn()
 
 
 ## Seconds the drawn gun must be quiet before the server's count may overwrite it: longer than a
@@ -1160,48 +1097,6 @@ func _on_hit(point: Vector3, killed: bool, headshot: bool) -> void:
 		return
 	var from: Vector3 = camera.global_position if camera != null else point + Vector3.UP
 	fx.call(&"play_body_hit", point, point - from)
-
-
-func _process(delta: float) -> void:
-	if touch != null:
-		touch.sync(_covered() or (platform != null and platform.is_input_blocked()), is_hunter())
-
-	var _shown := present_frame(net, game, player, not third_person, delta, -1.0, _watched_through_eyes())
-	_present_hide()
-	_killcam_frame()
-	if audio != null and audio.ambient != null and camera != null and camera.is_inside_tree() and game.physics != null:
-		audio.ambient.follow_roof(delta, camera.global_position, camera.get_world_3d().direct_space_state, game.physics.mask_of([&"world"]))
-
-	if camera == null or player == null:
-		return
-
-	_present_aim()
-
-	if _drive_spectator_camera():
-		_present_effects(delta)
-		return
-
-	var state := player.controller.state
-	var pitch := deg_to_rad(state.pitch)
-	var yaw := deg_to_rad(state.yaw)
-	var rig: Node3D = _arm if _arm != null and is_instance_valid(_arm) else camera
-
-	if weapons != null:
-		var punch := weapons.view_punch()
-		pitch += deg_to_rad(punch.x)
-		yaw += deg_to_rad(punch.y)
-
-	rig.rotation = Vector3(pitch, yaw, 0.0)
-
-	var drawn := player.controller.render_state()
-	rig.global_position = drawn.position + Vector3(0.0, _rig_height, 0.0)
-
-	if weapons != null:
-		var speed := Vector2(state.velocity.x, state.velocity.z).length()
-		weapons.drive_view(Vector2(state.yaw, state.pitch), speed, state.mode != GSFpsState.Mode.AIR, state.crouch_fraction > 0.5)
-		_present_held_arms(player.is_alive() and is_hunter() and not third_person and not is_spectating(), speed, delta)
-
-	_present_effects(delta)
 
 
 ## Down the sights: a hunter's hands come up while Aim is held, the lens zooms by the weapon's `aim_fov_scale` (from [member base_fov], so nothing compounds),

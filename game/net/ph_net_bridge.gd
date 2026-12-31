@@ -86,6 +86,554 @@ signal decoy_received(amount: float)
 ## Who may say what is [GSChatRouter]'s, in the services layer.
 signal say_requested(peer_id: int, channel_id: StringName, text: String)
 
+## A voice frame arrived. Server side; the payload is unparsed and must not be trusted —
+## [method GSVoiceRouter.relay] is what stamps the speaker, from the peer id below.
+signal voice_requested(peer_id: int, payload: PackedByteArray)
+
+## Client side: one routed line, and one voice frame.
+signal chat_received(wire: Dictionary)
+signal voice_arrived(payload: PackedByteArray)
+
+var game: PhGame = null
+
+## Which session this process is. Zero on a server.
+var local_player_id: int = 0
+
+## Where a voice frame goes on the server. Assigned by [GSGameModule] to the services
+## layer's `relay_voice`, because the bridge is the only thing that names both ends.
+var voice_relay_fn: Callable = Callable()
+
+## `func(session_id: int) -> GSAvatar`: what a player looks like, asked once as they are
+## seated. Assigned by the module, which is what has the identity layer; unset, or answering
+## null, is the stock person, which is what everybody was before there was one.
+var avatar_fn: Callable = Callable()
+
+var _entities: Node = null
+
+## session id -> [PhPlayerNet].
+var _behaviours: Dictionary = {}
+
+## The next session id for somebody the world made itself, well above anything gs-server issues.
+## A player id is `u<session>` and a name like `bot` parses back to session ZERO, so two bots would share an entry and gs-net's broadcast address.
+const FIRST_BOT_SESSION := 900000
+
+var _next_bot_session: int = FIRST_BOT_SESSION
+
+var _player_of_peer: Dictionary = {}
+var _peer_of_player: Dictionary = {}
+var _ready_peers: Dictionary = {}
+## Carries the game's profile runtime over this manager; null when the types would not register.
+var profile_link: GSNetProfileLink = null
+## Server: peers whose READY came before their seat ([method add_player]), admitted when seated.
+## Over lossy ENet READY can overtake `loaded`, and dropping it left that client waiting for a world for ever.
+var _ready_unseated: Dictionary = {}
+
+var _tick: int = 0
+var _game_ticked_for: int = -1
+
+## Server only: whether [method GSNetManager.server_tick] is on the stack, and the net ids released during it.
+## An entity released mid-tick would leak a lag-compensation track, because `server_tick` still holds the identity list it took earlier.
+## The ids are forgotten again here once the manager lets go of that list.
+var _in_server_tick := false
+var _unregistered_in_tick: Array[int] = []
+var _client_ticked_for: int = -1
+
+## The guns on the floor, over the link; a client connects to its `lost_received`.
+var weapon_net := PhWeaponNet.new()
+
+## The map the clients were last sent, as `[kind, body]` messages (one MAP, or MAP_PARTs in
+## order), so a late joiner is sent the same bytes.
+var _map_messages: Array = []
+
+## A client's map while it arrives, whole or in MAP_PARTs.
+var _map_join := PhMapJoin.new()
+
+
+
+func _exit_tree() -> void:
+	# The link and the runtime hold each other through broadcast; left, both outlive the process's exit.
+	if profile_link != null:
+		profile_link.release()
+		profile_link = null
+
+
+## [param p_game] and [param p_net], in the shape [GSGameNetcode] calls it.
+func attach(p_game: Object, p_net: GSNetManager) -> GSResult:
+	var world := p_game as PhGame
+
+	if world == null or p_net == null:
+		return GSResult.fail(GSError.CODE_INVALID, "A bridge needs a world and a manager.")
+
+	if world.authoritative != p_net.is_server:
+		return GSResult.fail(
+			GSError.CODE_STATE,
+			"The world and the manager disagree about who is authoritative.",
+			"world=%s net.is_server=%s" % [world.authoritative, p_net.is_server]
+		)
+
+	game = world
+	net = p_net
+	weapon_net.attach(self)
+
+	_entities = Node.new()
+	_entities.name = "Entities"
+	add_child(_entities)
+
+	net.send_fn = _send
+
+	var event := net.messages.register(
+		PhEvent.NAME, PhEvent,
+		GSNetMessage.Delivery.RELIABLE, GSNetMessage.Direction.TO_CLIENT
+	)
+
+	if not event.ok:
+		return event
+
+	var request := net.messages.register(
+		PhRequest.NAME, PhRequest,
+		GSNetMessage.Delivery.RELIABLE, GSNetMessage.Direction.TO_SERVER
+	)
+
+	if not request.ok:
+		return request
+
+	net.messages.on(PhEvent.NAME, _on_event)
+	net.messages.on(PhRequest.NAME, _on_request)
+
+	# Edited profiles reach every client, so a remote admin's panel shows what the server holds; edits themselves go through the remote workbench.
+	profile_link = GSNetProfileLink.attach(net, world.ensure_runtime())
+
+	# Both ends. The server's tick is `server_tick` and the client's is `client_tick`, which
+	# simulates what it predicts and leaves the rest to interpolation. A world still running
+	# its own `_physics_process` would move every player twice.
+	game.external_tick = true
+
+	# The map's toys: the server's leave the registry before their nodes go and the new ones are
+	# named after MAP; a client's mirrors stay registered and are handed this end's toys when
+	# its map is built.
+	if net.is_server:
+		game.world_clearing.connect(_release_toys)
+	else:
+		game.world_clearing.connect(_unpair_toys)
+		game.world_rebuilt.connect(_pair_pending_toys)
+
+	if net.is_server:
+		# See [PhInterest]: no prop in a hunter's snapshot while the props hide.
+		var interest := PhInterest.new()
+		interest.game = game
+		net.interest = interest
+
+		game.player_added.connect(_on_player_added)
+		game.player_removed.connect(_on_player_removed)
+		game.world_rebuilt.connect(_on_world_rebuilt)
+		game.round_began.connect(_on_round_began)
+		game.round_over.connect(_on_round_over)
+		game.phase_changed.connect(_on_phase_changed)
+		game.player_died.connect(_on_player_died)
+		game.side_changed.connect(func(id: StringName, side: int) -> void:
+			_broadcast(PhEvents.Kind.TEAM, PhEvents.write_team(session_of(id), side))
+		)
+		game.disguise_changed.connect(_on_disguise_changed)
+		game.taunted.connect(func(id: StringName, taunt_id: StringName, forced: bool) -> void:
+			_broadcast(PhEvents.Kind.TAUNT, PhEvents.write_taunt(session_of(id), taunt_id, forced)))
+		# Here and not in the module: the net suite has no module, and mg-deathrun found a handout
+		# wired there that reached nobody in it.
+		game.player_armed.connect(announce_armed)
+		# To the shooter alone: a hit marker is that player's business.
+		game.hit_landed.connect(func(id: StringName, point: Vector3, killed: bool, headshot: bool) -> void:
+			var hit_peer := peer_for_player(session_of(id))
+			if hit_peer > 0:
+				_tell(hit_peer, PhEvents.Kind.HIT, PhEvents.write_hit(point, killed, headshot)))
+		# To the one who asked or paid, never broadcast: a refusal is that person's business, and
+		# what a decoy cost a hunter tells everybody else where they are standing.
+		game.refused.connect(func(id: StringName, why: String) -> void:
+			var peer_id := peer_for_player(session_of(id))
+			if peer_id > 0:
+				notice(peer_id, why))
+		# Everybody: a bottle shot to bits is a bottle gone for everybody, and its debris is
+		# what tells a hunter across the room that somebody is shooting there.
+		game.prop_broken.connect(func(index: int, direction: Vector3) -> void:
+			_broadcast(PhEvents.Kind.BROKEN, PhEvents.write_broken(index, direction, false)))
+		game.decoy_hit.connect(func(id: StringName, amount: float) -> void:
+			var peer_id := peer_for_player(session_of(id))
+			if peer_id > 0:
+				_tell(peer_id, PhEvents.Kind.DECOY, PhEvents.write_decoy(amount)))
+		# Everybody: a grenade in the air is everybody's business, and the throw is all a client
+		# needs to fly the same one. Hunters throw only in the seek, so nothing here crosses the
+		# blindfold.
+		if game.projectiles != null:
+			game.projectiles.launched.connect(func(f: RefCounted) -> void:
+				var spawn: GSWeaponSpawn = f.get(&"spawn")
+				var thrower := session_of(game.entities.key_for_id(spawn.owner_entity))
+				_broadcast(PhEvents.Kind.LAUNCH, PhEvents.write_launch(int(f.get(&"id")), spawn, thrower)))
+
+		if game.spectate != null:
+			game.spectate.view_changed.connect(_on_spectate_changed)
+
+		_wire_lag_compensation()
+		weapon_net.watch(game.weapon_layer)
+
+	return GSResult.success(true)
+
+
+## Hands gs-combat the rewind and restore callables that make lag compensation real.
+## Unset, gs-combat resolves every shot against the present while the flag claims it is on; gs-net already records the history.
+## The shooter is not excluded: `resolve_shot` fixes `shot.origin` before rewinding, and self damage is refused separately.
+func _wire_lag_compensation() -> void:
+	if game.combat == null or net == null:
+		return
+
+	if game.combat.config != null:
+		game.combat.config.lag_compensation = true
+
+	game.combat.rewind_fn = func(target_tick: float) -> void:
+		var _rewound := net.history.rewind(
+			net.registry.all(), int(target_tick), net.clock.tick
+		)
+
+	game.combat.restore_fn = func() -> int:
+		return net.history.restore()
+
+	GSLog.debug(CHANNEL, "lag compensation is wired to the netcode's history", {
+		"max_rewind_ms": game.combat.config.max_rewind_ms if game.combat.config != null else 0.0,
+	})
+
+
+## Opens the link under [param parent], whose NAME is half the RPC routing.
+## Godot routes an RPC by node path, so a link opened elsewhere sends every message nowhere, with no error.
+func open_link(parent: Node) -> void:
+	if parent == null or link != null:
+		return
+
+	link = PhNetLink.attached_to(parent, self, net != null and net.is_server)
+	# Not parent.add_child: the link has to sit under `Server` (RPCs route by path) but must
+	# die with this bridge. A bare add_child left a second link after every module reload, and
+	# Godot renamed the live one `@Node@n`, so RPCs to real clients were silently lost.
+	GSGameLink.attach(link, parent, self, PhNetLink.NODE_NAME)
+
+
+static func player_key(session_id: int) -> StringName:
+	return StringName("u%d" % session_id)
+
+
+static func session_of(id: StringName) -> int:
+	return String(id).trim_prefix("u").to_int()
+
+
+func peer_for_player(session_id: int) -> int:
+	return int(_peer_of_player.get(session_id, 0))
+
+
+func player_for_peer(peer_id: int) -> int:
+	return int(_player_of_peer.get(peer_id, 0))
+
+
+
+## Puts a connected peer into the game. What [GSGameRoster] calls.
+func add_player(peer_id: int, session_id: int, display_name: String) -> GSResult:
+	if net == null or not net.is_server:
+		return GSResult.fail(GSError.CODE_FORBIDDEN, "Only the server adds players.")
+
+	if peer_id > 0:
+		# FIRST, because `game.add_player` emits `player_added` and the handler has to be
+		# able to find which peer this player belongs to.
+		_player_of_peer[peer_id] = session_id
+		_peer_of_player[session_id] = peer_id
+
+	var player := game.add_player(player_key(session_id), display_name)
+
+	if player == null:
+		_player_of_peer.erase(peer_id)
+		_peer_of_player.erase(session_id)
+		return GSResult.fail(GSError.CODE_STATE, "The game refused the player.")
+
+	if _ready_unseated.has(peer_id):
+		_ready_unseated.erase(peer_id)
+		_admit(peer_id)
+
+	return GSResult.success(player)
+
+
+## Somebody the world drives itself: a stand-in, or a test's player.
+## The same entity a peer gets with peer id zero; replicated, scored and crushed like a person, minus a socket.
+func add_bot(display_name: String, team: int = 0) -> PhPlayer:
+	if net == null or not net.is_server or game == null:
+		return null
+
+	var session_id := _next_bot_session
+	_next_bot_session += 1
+
+	var player := game.add_player(player_key(session_id), display_name, team)
+
+	if player == null:
+		return null
+
+	player.is_bot = true
+	return player
+
+
+func remove_peer(peer_id: int) -> void:
+	_ready_unseated.erase(peer_id)
+
+	if _player_of_peer.has(peer_id):
+		remove_player(int(_player_of_peer[peer_id]))
+
+
+## Removes a player whether or not a peer is behind it — a bot has none.
+func remove_player(session_id: int) -> void:
+	if not _behaviours.has(session_id):
+		return
+
+	var peer_id := peer_for_player(session_id)
+	var was_ready := _ready_peers.has(peer_id)
+
+	_player_of_peer.erase(peer_id)
+	_peer_of_player.erase(session_id)
+	_ready_peers.erase(peer_id)
+
+	# Released BEFORE the game is told: `game.remove_player` emits `player_removed`, and `_on_player_removed`
+	# would then release and broadcast the LEAVE a second time. Releasing first empties `_behaviours`,
+	# so that handler finds nothing and this stays the one place a leaving player is announced.
+	_release_entity(session_id)
+	game.remove_player(player_key(session_id))
+
+	if net != null and peer_id > 0:
+		if was_ready:
+			net.remove_peer(peer_id)
+
+		if net.interest != null:
+			net.interest.forget_peer(peer_id)
+
+	_broadcast(PhEvents.Kind.LEAVE, PhEvents.write_player(session_id))
+	roster_changed.emit(session_id)
+
+
+func _on_player_added(id: StringName) -> void:
+	if net == null or not net.is_server:
+		return
+
+	var session_id := session_of(id)
+
+	if _behaviours.has(session_id):
+		return
+
+	# Every id on the wire is `u<session>` and anything else parses back to zero, which is also gs-net's broadcast address.
+	# A second player called `bot` would silently replace the first in this table, so it is refused with a line.
+	if player_key(session_id) != id:
+		GSLog.warn(CHANNEL, "a player whose id is not a session key is not replicated", {
+			"id": String(id), "hint": "use add_bot() or PhNetBridge.player_key()",
+		})
+		return
+
+	var player: PhPlayer = game.players.get(id)
+
+	if player == null:
+		return
+
+	var identity := _build_entity(player, peer_for_player(session_id))
+	var registered := net.registry.register(identity, 0, net.clock.tick, net.config)
+
+	if not registered.ok:
+		GSLog.warn(CHANNEL, "could not replicate a player", {"error": str(registered.error)})
+		return
+
+	# Before the JOIN, so the first thing anybody hears about this person is their face.
+	if player.avatar == null and avatar_fn.is_valid():
+		var avatar: Variant = avatar_fn.call(session_id)
+		player.avatar = avatar as GSAvatar if avatar is GSAvatar else null
+
+	_broadcast(PhEvents.Kind.JOIN, _join_body(session_id))
+	roster_changed.emit(session_id)
+
+
+func _on_player_removed(id: StringName) -> void:
+	var session_id := session_of(id)
+
+	if _behaviours.has(session_id):
+		# The game removed them itself; the entity and the LEAVE are still ours.
+		_release_entity(session_id)
+		_broadcast(PhEvents.Kind.LEAVE, PhEvents.write_player(session_id))
+		roster_changed.emit(session_id)
+
+
+func _build_entity(player: PhPlayer, peer_id: int) -> GSNetIdentity:
+	# The behaviour is added BEFORE the identity: [GSNetIdentity] collects behaviours in
+	# `_ready` by walking the subtree, and one added afterwards would never be found.
+	var behaviour := PhPlayerNet.new()
+	behaviour.name = "Net"
+	behaviour.player = player
+	behaviour.bridge = self
+	player.add_child(behaviour)
+
+	var identity := GSNetIdentity.new()
+	identity.name = "Identity"
+	identity.owner_peer_id = peer_id
+	# SHARED: the server corrects, the owner predicts. SERVER would put a player's own
+	# movement a round trip behind their keys, and a prop dashing for a cupboard would arrive a
+	# round trip after the hunter turned the corner.
+	identity.authority = GSNetIdentity.Authority.SHARED
+	# [b]Relevant to everybody, except a prop to a hunter while the props hide[/b] — see
+	# [PhInterest]. Not `always_relevant`, which bypasses the rule; and nothing lingers, or the
+	# first second of the hide would still be sent.
+	identity.always_relevant = false
+	identity.interest_linger_sec = 0.0
+	player.add_child(identity)
+
+	var session_id := session_of(player.player_id)
+	_behaviours[session_id] = behaviour
+
+	# Only ever emitted on a mirror, where the snapshot is what says a weapon was used.
+	behaviour.weapon_used.connect(func(times: int, kind: int) -> void:
+		weapon_used_by.emit(session_id, times, kind)
+	)
+	return identity
+
+
+## Server side. See [member _in_server_tick] for why an id let go of mid-tick is remembered.
+func _unregister(net_id: int) -> void:
+	net.registry.unregister(net_id)
+
+	if _in_server_tick:
+		_unregistered_in_tick.append(net_id)
+
+
+func _release_entity(session_id: int) -> void:
+	var behaviour: PhPlayerNet = _behaviours.get(session_id)
+	_behaviours.erase(session_id)
+
+	if behaviour == null or behaviour.identity == null or net == null:
+		return
+
+	_unregister(behaviour.identity.net_id)
+
+
+
+## A new map: the whole document, to everybody, before anything that stands on it.
+func _on_world_rebuilt() -> void:
+	if net == null or not net.is_server or game.map == null or game.map.doc.is_empty():
+		return
+
+	var encoded := PhMapDoc.encode(game.map.doc)
+
+	# A map larger than one message goes in pieces: a WebSocket message past its outbound
+	# buffer is never delivered, so no message is let near it, whatever the map's size.
+	_map_messages = PhEvents.write_map_parts(encoded, PhMapDoc.PART_BYTES)
+
+	if _map_messages.size() > 1:
+		GSLog.info(CHANNEL, "a large map goes in pieces", {
+			"map": String(game.map.id()), "bytes": encoded.size(), "pieces": _map_messages.size(),
+		})
+
+	for message: Array in _map_messages:
+		_broadcast(message[0], message[1])
+	_register_toys()
+
+
+## What somebody is hiding as, for the wire.
+func _disguise_body(id: StringName) -> PackedByteArray:
+	var player: PhPlayer = game.players.get(id)
+
+	if player == null:
+		return PackedByteArray()
+
+	return PhEvents.write_disguise(
+		session_of(id),
+		player.disguise.to_wire() if player.is_disguised() else {},
+		player.set_aside != null and not player.is_disguised()
+	)
+
+
+
+func _on_round_began(number: int, _layout_id: StringName) -> void:
+	_broadcast(PhEvents.Kind.ROUND, PhEvents.write_round(number, true, 0))
+
+
+func _on_round_over(number: int, winner: int, why: String) -> void:
+	_broadcast(PhEvents.Kind.ROUND, PhEvents.write_round(number, false, winner, why))
+
+
+func _on_phase_changed(phase: int) -> void:
+	_broadcast(PhEvents.Kind.PHASE, PhEvents.write_phase(phase))
+
+	# The hunters were told nothing about what anybody became while they were blindfolded;
+	# they are told everything now, after the PHASE, so their client is seeking when it hears.
+	if phase == PhGame.Phase.SEEK:
+		for peer_id in _ready_peers.keys():
+			if _is_hunter_peer(int(peer_id)):
+				_tell_every_disguise(int(peer_id))
+
+
+## What somebody became, to everybody who may know it, and not to a hunter while the props hide.
+## [PhInterest] hides where props are then; a DISGUISE would still tell the hunter WHAT everybody is.
+## Held back until the seek starts and sent by [method _on_phase_changed].
+func _on_disguise_changed(id: StringName) -> void:
+	var body := _disguise_body(id)
+
+	for peer_id in _ready_peers.keys():
+		if not (game.phase == PhGame.Phase.HIDE and _is_hunter_peer(int(peer_id))):
+			_tell(int(peer_id), PhEvents.Kind.DISGUISE, body)
+
+
+func _is_hunter_peer(peer_id: int) -> bool:
+	return game.team_of(player_key(player_for_peer(peer_id))) == PhGame.HUNTERS
+
+
+## Every disguise there is, to one peer: a joiner, or a hunter whose blindfold just came off.
+func _tell_every_disguise(peer_id: int) -> void:
+	for other in _behaviours.keys():
+		var id := player_key(int(other))
+		var player: PhPlayer = game.players.get(id)
+		if player != null and (player.is_disguised() or player.set_aside != null):
+			_tell(peer_id, PhEvents.Kind.DISGUISE, _disguise_body(id))
+
+
+func _on_player_died(player_id: StringName, by: StringName, why: StringName, weapon_id: StringName) -> void:
+	var who: PhPlayer = game.players.get(player_id) if game != null else null
+	_broadcast(PhEvents.Kind.DEATH, PhEvents.write_death(
+		session_of(player_id), session_of(by) if by != &"" else 0, why,
+		who.death if who != null else null, weapon_id
+	))
+
+
+## A view changed on the server, told to its owner and nobody else.
+## Who somebody watches is private; a stand-in (peer zero) is told nothing, which `_tell` guarantees.
+func _on_spectate_changed(key: String) -> void:
+	var player_id := StringName(key)
+	if game == null or game.spectate == null or game.spectate.manager == null:
+		return
+
+	var session_id := session_of(player_id)
+	var peer_id := peer_for_player(session_id)
+
+	if peer_id <= 0 or not _ready_peers.has(peer_id):
+		return
+
+	var view := game.spectate.manager.view(String(player_id))
+	var target := session_of(StringName(view.target)) if view.target != "" else 0
+	var killer := session_of(StringName(view.killer)) if view.killer != "" else 0
+
+	_tell(peer_id, PhEvents.Kind.SPECTATE, PhEvents.write_spectate(
+		session_id, int(view.mode), target, killer, view.death_position
+	))
+
+
+## Says what somebody was handed.
+func announce_armed(player_id: StringName, weapon_id: StringName) -> void:
+	_broadcast(PhEvents.Kind.ARMED, PhEvents.write_armed(session_of(player_id), weapon_id))
+
+
+
+## Text for one player: a refusal, a rate limit, a command's reply.
+## Sent to the one person who asked; a broadcast refusal would be a punishment announced to everybody.
+func notice(peer_id: int, text: String) -> void:
+	_tell(peer_id, PhEvents.Kind.NOTICE, PhEvents.write_notice(text))
+
+
+## One routed line to one peer. What [GSGameServices] sends through, via the link.
+func send_chat(peer_id: int, wire: Dictionary) -> void:
+	_tell(peer_id, PhEvents.Kind.CHAT, PhEvents.write_chat(wire))
+
+
 func _on_request(message: GSNetMessage) -> void:
 	var ask := message as PhRequest
 

@@ -1,4 +1,4 @@
-extends Node
+extends GSSimPhClient
 
 ## The round-end and scoreboard presentation layer of [PhClient], with the state it shares.
 
