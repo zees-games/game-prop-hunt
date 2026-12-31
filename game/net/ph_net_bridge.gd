@@ -18,7 +18,6 @@ const PhSeatWire := preload("ph_seat_wire.gd")
 const PhToyNet := preload("ph_toy_net.gd")
 const PhWeaponNet := preload("ph_weapon_net.gd")
 const PhInterest := preload("ph_interest.gd")
-const PhMapJoin := preload("ph_map_join.gd")
 const PhRequest := preload("ph_request.gd")
 
 const PhGame := preload("../ph_game.gd")
@@ -153,8 +152,12 @@ var weapon_net := PhWeaponNet.new()
 ## order), so a late joiner is sent the same bytes.
 var _map_messages: Array = []
 
-## A client's map while it arrives, whole or in MAP_PARTs.
-var _map_join := PhMapJoin.new()
+## A client's map while it arrives in MAP_PARTs, joined in Rust: the next piece expected, how many, the whole size
+## and the bytes so far.
+var _map_next: int = 0
+var _map_count: int = 0
+var _map_total: int = 0
+var _map_joined: PackedByteArray = PackedByteArray()
 
 
 func _exit_tree() -> void:

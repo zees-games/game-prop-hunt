@@ -7,7 +7,6 @@ const PhConfig := preload("../game/ph_config.gd")
 const PhAvatars := preload("../game/ph_avatars.gd")
 const PhFigure := preload("../game/ph_figure.gd")
 const PhGame := preload("../game/ph_game.gd")
-const PhEvents := preload("../game/net/ph_events.gd")
 const PhKillcam := preload("../game/ph_killcam.gd")
 const _SUBJECT := preload("res://examples/killcam_subject.gd")
 ## One directory per suite process (the probe child is handed its parent's): user:// is shared by
@@ -15,7 +14,7 @@ const _SUBJECT := preload("res://examples/killcam_subject.gd")
 const ROOT_ARG := "--cfgroot="
 var ROOT := _root()
 const GAME := "mg-prop-hunt"
-const CHECKS := 53
+const CHECKS := 51
 const SECTIONS := 7
 
 var _entered := 0
@@ -147,19 +146,11 @@ func _run() -> void:
 	var text: String = files.get("cfg/game/mg-prop-hunt/config_round/game.yml", "")
 	_check(text.contains("hide_seconds: 90"), "the export holds the edit in the cfg layout")
 
-	_hello_carries_movement(config)
-
 	wb.free()
 	console.free()
 	_finished += 1
 	_space_query_audit()
 	_report_sections(_entered, _finished, SECTIONS, CHECKS)
-
-
-func _hello_carries_movement(config: PhConfig) -> void:
-	var move := config.movement_floats()
-	var hello := PhEvents.read_hello(GSNetReader.new(PhEvents.write_hello(3, 64, 10, 30.0, 300.0, 2.0, 60.0, move, true)))
-	_check(bool(hello["ok"]) and hello["move"] == move and bool(hello["auto_hop"]), "the HELLO carries the movement numbers")
 
 
 ## Every function in game/ that asks the physics space a question, by grep. On a physics thread a
@@ -295,10 +286,8 @@ func _templates(binder: GSGameConfigBinder) -> void:
 	_check(stale.is_empty(), "the shipped files match the config (run addons/gs_game/qa/gs_game_cfg_templates.gd)", ",".join(stale))
 
 
-## The killcam banner's weapon icon: DEATH carries the id, the moment keeps it, the banner draws it.
+## The killcam banner's weapon icon: the moment keeps the id, the banner draws it.
 func _killcam_icon() -> void:
-	var fatal := PhEvents.read_death(GSNetReader.new(PhEvents.write_death(5, 6, PhGame.DIED_SHOT, null, &"pistol")))
-	_check(bool(fatal["ok"]) and fatal.get("weapon_id", &"") == &"pistol", "a DEATH carries the weapon id")
 	var kc := PhKillcam.new()
 	add_child(kc)
 	kc.note_moment(&"a", "found", "Bo", &"pistol")

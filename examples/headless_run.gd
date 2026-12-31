@@ -7,7 +7,7 @@ extends "headless_run_hunter.gd"
 
 const SECTIONS := 33
 
-const CHECKS := 218
+const CHECKS := 215
 
 
 func _ready() -> void:

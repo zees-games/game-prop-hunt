@@ -6,7 +6,7 @@ extends "headless_net_codec.gd"
 ## and the blindfold is true on the wire (a hunter's snapshots carry no prop while the props hide, `PhInterest`). Then everything else that crosses. Sections and checks are both counted (mg-smash-copter's notes say why).
 
 const SECTIONS := 19
-const CHECKS := 104
+const CHECKS := 94
 
 
 func _ready() -> void:

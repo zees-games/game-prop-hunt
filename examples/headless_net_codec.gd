@@ -2,30 +2,15 @@ extends "headless_net_base.gd"
 ## The wire codec checks of the headless net suite; headless_net.gd extends this.
 
 
-## Every encoder against its decoder. Nothing checks that two ends of a serialisation are
-## inverses for you: gs-moderation once wrote "voice muted" and read back a warning.
+## What GDScript still encodes, against its decoder: a command, a map document, a disguise and the event envelope.
 func _test_the_codec() -> void:
 	_section("every event decodes to what was encoded")
 
 	_test_the_command_codec()
 
-	var hello := PhEvents.read_hello(GSNetReader.new(PhEvents.write_hello(SESSION, 64, 1234, 30.0, 300.0, 2.0, 60.0)))
-	_check(bool(hello["ok"]) and int(hello["player_id"]) == SESSION
-		and absf(float(hello["round_seconds"]) - 300.0) < 0.1 and absf(float(hello["hide_seconds"]) - 30.0) < 0.05
-		and absf(float(hello["beacon_period"]) - 2.0) < 0.02 and absf(float(hello["taunt_range"]) - 60.0) < 0.2,
-		"HELLO", str(hello))
-
 	var doc := PhCatalogue.practice()
-	var sent := PhEvents.read_map(GSNetReader.new(PhEvents.write_map(PhMapDoc.encode(doc))))
-	var decoded := PhMapDoc.decode(sent["encoded"]) if bool(sent["ok"]) else GSResult.fail(GSError.CODE_PARSE, "no map")
-	_check(decoded.ok and PhMapDoc.digest(decoded.value) == PhMapDoc.digest(doc), "MAP carries the document whole")
-
-	var join := PhEvents.read_join(GSNetReader.new(PhEvents.write_join(SESSION, 9, "Ada", PhGame.HUNTERS, null)))
-	_check(bool(join["ok"]) and int(join["team"]) == PhGame.HUNTERS, "JOIN carries the side", str(join.get("team")))
-
-	var round_info := PhEvents.read_round(GSNetReader.new(PhEvents.write_round(3, false, PhGame.PROPS, "the props held out")))
-	_check(bool(round_info["ok"]) and int(round_info["winner"]) == PhGame.PROPS
-		and str(round_info["why"]) == "the props held out", "ROUND carries the winning side and the sentence")
+	var decoded := PhMapDoc.decode(PhMapDoc.encode(doc))
+	_check(decoded.ok and PhMapDoc.digest(decoded.value) == PhMapDoc.digest(doc), "a map document decodes whole")
 
 	var worn := GSPropDisguise.new()
 	worn.prop_id = &"furniture_chair"
@@ -33,34 +18,10 @@ func _test_the_codec() -> void:
 	worn.yaw = 135.0
 	worn.pitch = 15.0
 	worn.locked = true
-	var disguise := PhEvents.read_disguise(GSNetReader.new(PhEvents.write_disguise(SESSION, worn.to_wire(), true)))
-	var back := GSPropDisguise.from_wire(disguise.get("wire", {}))
-	_check(bool(disguise["ok"]) and bool(disguise["revealed"]) and back != null and back.prop_id == worn.prop_id
-		and back.locked and absf(back.yaw - 135.0) < 0.5 and absf(back.pitch - 15.0) < 0.5,
-		"DISGUISE carries the prop, how it is turned, the lock and the face", str(disguise))
-
-	var taunt := PhEvents.read_taunt(GSNetReader.new(PhEvents.write_taunt(SESSION, &"laugh", true)))
-	_check(bool(taunt["ok"]) and taunt["taunt_id"] == &"laugh" and bool(taunt["forced"]), "TAUNT", str(taunt))
-
-	var decoy := PhEvents.read_decoy(GSNetReader.new(PhEvents.write_decoy(4.5)))
-	_check(bool(decoy["ok"]) and absf(float(decoy["amount"]) - 4.5) < 0.1, "DECOY", str(decoy))
-
-	var broken := PhEvents.read_broken(GSNetReader.new(PhEvents.write_broken(451, Vector3(0.0, 0.0, -1.0), true)))
-	_check(bool(broken["ok"]) and int(broken["index"]) == 451 and (broken["direction"] as Vector3).distance_to(Vector3(0.0, 0.0, -1.0)) < 0.02
-		and bool(broken["quiet"]), "BROKEN", str(broken))
-
-	var thrown := GSWeaponSpawn.make(&"sticky", Vector3(12.25, 1.6, -3.5), Vector3(4.0, 6.5, -17.25), 77)
-	thrown.gravity_scale = 0.8
-	thrown.radius = 0.12
-	thrown.fuse_ticks = 141
-	thrown.life_ticks = 768
-	thrown.tick = 9001
-	var launch := PhEvents.read_launch(GSNetReader.new(PhEvents.write_launch(5, thrown, SESSION)))
-	var again := PhEvents.spawn_from_launch(launch, 77) if bool(launch["ok"]) else null
-	_check(again != null and int(launch["id"]) == 5 and again.id == &"sticky" and int(launch["thrower"]) == SESSION
-		and again.origin == thrown.origin and again.velocity == thrown.velocity and is_equal_approx(again.gravity_scale, 0.8)
-		and again.fuse_ticks == 141 and again.life_ticks == 768 and again.tick == 9001,
-		"LAUNCH carries the grenade exactly, so a client flies the same one", str(launch))
+	var back := GSPropDisguise.from_wire(worn.to_wire())
+	_check(back != null and back.prop_id == worn.prop_id and back.locked
+		and absf(back.yaw - 135.0) < 0.5 and absf(back.pitch - 15.0) < 0.5,
+		"a disguise's wire carries the prop, how it is turned and the lock", str(worn.to_wire()))
 
 	_test_the_codec_rest()
 
@@ -97,51 +58,23 @@ func _test_the_command_codec() -> void:
 		"the bit costs no byte, and a command with it is not equal to one without", "%d bytes" % bits_aim.to_bytes().size())
 
 
-## The codec checks from TURN on: the clock, the size limits and the kind fields.
+## The size limit and the kind fields. The events' own bodies are gs-sim's; the live link checks carry them.
 func _test_the_codec_rest() -> void:
-	var turned := PhEvents.read_turn(GSNetReader.new(PhEvents.write_turn(PhGame.Turn.TILT_LEFT)))
-	var asked := PhEvents.read_ask_taunt(GSNetReader.new(PhEvents.write_ask_taunt(&"whistle")))
-	_check(bool(turned["ok"]) and int(turned["how"]) == PhGame.Turn.TILT_LEFT and bool(asked["ok"]) and asked["taunt_id"] == &"whistle",
-		"TURN and a taunt request")
-
-	var clock := PhEvents.read_clock(GSNetReader.new(PhEvents.write_clock(2, 12.5, 40.25, PhGame.Phase.SEEK, 3, 1, true)))
-	_check(bool(clock["ok"]) and int(clock["phase"]) == PhGame.Phase.SEEK
-		and absf(float(clock["seek_elapsed"]) - 40.25) < 0.1 and int(clock["props"]) == 3
-		and int(clock["hunters"]) == 1, "CLOCK", str(clock))
-
-		# A kind goes out in a fixed field the writer masks without a word, so one past it aliases a smaller kind.
-		# The largest MAP a reader accepts must survive the event's own body cap, or it is read back as no bytes, silently.
+	# The largest MAP a reader accepts must survive the event's own body cap, or it is read back as no bytes, silently.
 	var biggest := PackedByteArray()
 	biggest.resize(PhEvents.MAP_BYTES)
-	var outgoing := PhEvent.new(PhEvents.Kind.MAP, PhEvents.write_map(biggest))
+	var body := GSNetWriter.new()
+	body.write_bytes(biggest)
+	var outgoing := PhEvent.new(PhEvents.Kind.MAP, body.to_bytes())
 	var wire := GSNetWriter.new()
 	outgoing._write(wire)
 	var incoming := PhEvent.new()
 	incoming._read(GSNetReader.new(wire.to_bytes()))
-	var carried := PhEvents.read_map(incoming.reader())
-	_check(bool(carried["ok"]) and (carried["encoded"] as PackedByteArray).size() == PhEvents.MAP_BYTES,
-		"a MAP as large as a reader accepts fits in an event", "%d of %d bytes" % [(carried["encoded"] as PackedByteArray).size(), PhEvents.MAP_BYTES])
+	var carried := GSNetReader.new(incoming.body).read_bytes(PhEvents.MAP_BYTES).size()
+	_check(carried == PhEvents.MAP_BYTES, "a MAP as large as a reader accepts fits in an event",
+		"%d of %d bytes" % [carried, PhEvents.MAP_BYTES])
 
-	# A map has no size limit: past one message it goes in MAP_PARTs, each one an event, joined whole.
-	var large := PackedByteArray()
-	large.resize(PhMapDoc.PART_BYTES * 3 + 5)
-	for i in large.size():
-		large[i] = (i * 31 + 7) & 0xff
-	var parts := PhEvents.write_map_parts(large, PhMapDoc.PART_BYTES)
-	var joined := PackedByteArray()
-	var parts_ok := parts.size() == 4
-	for part: Array in parts:
-		var sent_part := PhEvent.new(part[0], part[1])
-		var part_wire := GSNetWriter.new()
-		sent_part._write(part_wire)
-		var got_part := PhEvent.new()
-		got_part._read(GSNetReader.new(part_wire.to_bytes()))
-		var piece := PhEvents.read_map_part(got_part.reader())
-		parts_ok = parts_ok and got_part.kind == PhEvents.Kind.MAP_PART and bool(piece["ok"]) and int(piece["total"]) == large.size()
-		joined.append_array(piece["chunk"])
-	_check(parts_ok and joined == large and PhEvents.write_map_parts(PackedByteArray([1, 2]), PhMapDoc.PART_BYTES)[0][0] == PhEvents.Kind.MAP,
-		"a map past one message goes in MAP_PARTs that join whole; a small one is one MAP", "%d parts, %d of %d bytes" % [parts.size(), joined.size(), large.size()])
-
+	# A kind goes out in a fixed field the writer masks without a word, so one past it aliases a smaller kind.
 	_check(PhEvent.fits(), "every event kind fits the event's kind field",
 		"%d kinds in %d bits" % [PhEvents.Kind.size(), PhEvent.KIND_BITS])
 	_check(PhRequest.fits(), "every request kind fits the request's kind field",

@@ -16,7 +16,6 @@ const PhProgress := preload("../game/ph_progress.gd")
 const PhProps := preload("../game/ph_props.gd")
 const ZeeIds := preload("res://addons/zee_weapons/content/zee_weapon_ids.gd")
 const PhSettings := preload("../game/ph_settings.gd")
-const PhEvents := preload("../game/net/ph_events.gd")
 
 const TICK_RATE := 64
 const TICK := 1.0 / float(TICK_RATE)
@@ -249,11 +248,6 @@ func _test_free_roam() -> void:
 	_check(not spec.is_spectating(playing.player_id) and not refused.ok and not spec.can_roam(playing.player_id),
 		"somebody still playing cannot roam")
 
-	var wire := PhEvents.read_spectate(GSNetReader.new(PhEvents.write_spectate(
-		7, GSSpectatorView.Mode.ROAMING, 0, 0, Vector3.ZERO)))
-	_check(bool(wire["ok"]) and int(wire["mode"]) == GSSpectatorView.Mode.ROAMING and int(wire["target"]) == 0,
-		"a free view crosses the wire as ROAMING with nobody in it")
-
 	var mirror: Node = (load("res://game/ph_spectate.gd") as GDScript).new()
 	mirror.set(&"authoritative", false)
 	mirror.set(&"tick_rate", TICK_RATE)
@@ -266,11 +260,6 @@ func _test_free_roam() -> void:
 	_check(not told.ok, "a spectating mirror cannot ask to roam; it is told")
 	remove_child(mirror)
 	mirror.free()
-
-	var ask := PhEvents.read_ask_spectate(GSNetReader.new(PhEvents.write_ask_spectate_roam()))
-	var step := PhEvents.read_ask_spectate(GSNetReader.new(PhEvents.write_ask_spectate(1)))
-	_check(bool(ask["ok"]) and bool(ask["roam"]) and not bool(step["roam"]) and int(step["direction"]) == 1,
-		"the roam request is its own value of the spectate ask; a step is still a step")
 
 	var binding := PhBindings.make().row_for_action(PhBindings.ROAM)
 	_check(str(binding.get("default", "")) == "G", "G is the free-camera key, and a row the help screen lists")
@@ -361,7 +350,7 @@ func _test_bodies() -> void:
 
 	await _check_prop_bursts(world, ragdolls, prop_bots)
 
-	_check_death_wire()
+	_check_death_sounds()
 
 	remove_child(client)
 	client.free()
@@ -409,19 +398,8 @@ func _check_prop_bursts(world: PhGame, ragdolls: GSPlayerRagdolls, prop_bots: Ar
 	_check(toppled, "and under prop_death 1 it topples as the prop, one stiff piece")
 
 
-## The fall rides DEATH last and optional; the death sounds are in the catalogue.
-func _check_death_wire() -> void:
-	var fall := GSPlayerDeath.new()
-	fall.reaction = &"face_plant"
-	fall.roll_seed = 1234
-	fall.direction = Vector3(1, 0, 0)
-	var died := PhEvents.read_death(GSNetReader.new(PhEvents.write_death(5, 6, PhGame.DIED_SHOT, fall)))
-	var carried: GSPlayerDeath = died.get("death")
-	var bare := PhEvents.read_death(GSNetReader.new(PhEvents.write_death(5, 6, PhGame.DIED_SHOT)))
-	_check(bool(died["ok"]) and carried != null and carried.reaction == &"face_plant" and carried.roll_seed == 1234
-		and bool(bare["ok"]) and not bare.has("death"),
-		"a DEATH carries the fall the server picked, and one without a fall still reads")
-
+## The death sounds are in the catalogue.
+func _check_death_sounds() -> void:
 	var catalogue: GSAudioCatalogue = (load("res://game/ph_audio.gd") as GDScript).call("sound_catalogue")
 	var listed := not GSPlayerDeathSounds.rows().is_empty()
 	for row: Dictionary in GSPlayerDeathSounds.rows():

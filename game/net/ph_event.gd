@@ -33,10 +33,5 @@ func _type_name() -> StringName:
 static func fits() -> bool:
 	return int(PhEvents.Kind.values().max()) < (1 << KIND_BITS)
 
-
-func reader() -> GSNetReader:
-	return GSNetReader.new(body)
-
-
 func _to_string() -> String:
 	return "PhEvent(%s, %d bytes)" % [PhEvents.kind_name(kind), body.size()]
