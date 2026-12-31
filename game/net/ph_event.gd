@@ -5,7 +5,7 @@ const PhEvents := preload("ph_events.gd")
 ## Anything the authority tells a client that is not a snapshot. Reliable, to clients.
 
 const NAME := &"ph.event"
-const _kind_limit := PhEvents.Kind.size()
+var _kind_limit: int = PhEvents.Kind.size()
 const KIND_BITS := 5
 ## Room for the largest MAP a reader accepts ([constant PhEvents.MAP_BYTES]) and its length.
 ## A body past the cap is read as EMPTY with no error, so a delivered client gets a MAP of nothing and builds no map;

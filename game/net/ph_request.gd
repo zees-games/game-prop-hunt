@@ -7,7 +7,7 @@ const PhEvents := preload("ph_events.gd")
 ## A disguise carries no prop: the server casts the ray from where it has the player's eyes.
 
 const NAME := &"ph.request"
-const _kind_limit := PhEvents.Ask.size()
+var _kind_limit: int = PhEvents.Ask.size()
 const KIND_BITS := 4
 const MAX_BODY := 256
 

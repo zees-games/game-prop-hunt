@@ -215,7 +215,7 @@ func _test_free_roam() -> void:
 	_check(spec.is_spectating(dead.player_id) and spec.can_roam(dead.player_id),
 		"somebody who is out is offered the free camera")
 
-	var res := spec.toggle_roam(dead.player_id)
+	var res: GSResult = spec.toggle_roam(dead.player_id)
 	_check(res.ok and spec.is_roaming(dead.player_id) and spec.mode_of(dead.player_id) == GSSpectatorView.Mode.ROAMING,
 		"the key puts them in a free camera", "" if res.ok else res.error.message)
 
@@ -228,23 +228,23 @@ func _test_free_roam() -> void:
 	_check(spec.camera_for(dead.player_id) == Transform3D(spec.manager.view(String(dead.player_id)).free_basis, spec.manager.view(String(dead.player_id)).free_position),
 		"the manager's own pose for a roaming view is the free one (the client drives it per frame)")
 
-	var back := spec.toggle_roam(dead.player_id)
+	var back: GSResult = spec.toggle_roam(dead.player_id)
 	_check(back.ok and not spec.is_roaming(dead.player_id),
 		"the key again goes back onto a player or the fixed view", "" if back.ok else back.error.message)
 
 	spec.manager.rules.allow_roaming = false
-	var off := spec.toggle_roam(dead.player_id)
+	var off: GSResult = spec.toggle_roam(dead.player_id)
 	_check(not off.ok and not spec.can_roam(dead.player_id) and not spec.is_roaming(dead.player_id),
 		"mp_freeroam 0 refuses it")
 	spec.manager.rules.allow_roaming = true
 
 	spec.set_force_camera(1)
-	var held := spec.toggle_roam(dead.player_id)
+	var held: GSResult = spec.toggle_roam(dead.player_id)
 	_check(not held.ok and not spec.can_roam(dead.player_id), "mp_forcecamera 1 refuses it, and the key is not offered")
 	spec.set_force_camera(0)
 	_check(spec.can_roam(dead.player_id), "and mp_forcecamera 0 gives it back")
 	var playing: PhPlayer = game.players[&"u300"]
-	var refused := spec.toggle_roam(playing.player_id)
+	var refused: GSResult = spec.toggle_roam(playing.player_id)
 	_check(not spec.is_spectating(playing.player_id) and not refused.ok and not spec.can_roam(playing.player_id),
 		"somebody still playing cannot roam")
 
