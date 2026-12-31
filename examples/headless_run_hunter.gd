@@ -129,20 +129,14 @@ func _test_hunter_weapons() -> void:
 ## The weapon wheel's "next" steps a hunter to the next carried slot.
 func _check_wheel_step(client: Node, drawn: ZeeWeaponRig) -> void:
 	var ring: Array = drawn.arsenal.slots()
-	var step := InputEventAction.new()
-	step.action = &"gs_menu_weapon_next"
-	step.pressed = true
-	# The pointer is never captured headless, so only that one clause of the block is lifted.
-	client.call("_wheel_pressed", InputEventAction.new())
-	var wheel: GSWeaponWheel = client.get(&"_wheel")
-	wheel.blocked = func() -> bool: return false
 	var slot_before: int = client.get(&"_slot")
-	var took: bool = client.call("_wheel_pressed", step)
+	# The pointer is never captured headless, so the native step is called past the event.
+	GSSimPackInput.wheel(client, 1, true)
 	var slot_after: int = client.get(&"_slot")
 	client.set(&"_slot", slot_before)
 	var want: int = ring[posmod(ring.find(drawn.arsenal.current_slot()) + 1, ring.size())] if ring.size() > 1 else 0
-	_check(ring.size() < 2 or (took and slot_after == want),
-		"the wheel steps a hunter to the next carried slot", "took %s, slot %s, want %d" % [took, slot_after, want])
+	_check(ring.size() < 2 or slot_after == want,
+		"the wheel steps a hunter to the next carried slot", "slot %s, want %d" % [slot_after, want])
 
 
 func _hunter_weapons_rest(client: Node, world: PhGame, hud: Node, counter: GSAmmoCounter) -> void:

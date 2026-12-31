@@ -1,6 +1,7 @@
 extends "headless_run_base.gd"
 
 const PhWeaponNet := preload("../game/net/ph_weapon_net.gd")
+const PhEvents := preload("../game/net/ph_events.gd")
 
 ## Dropped hunter guns: the drop key, pickup with ammunition, a dead hunter's gun, floor clearing,
 ## the sv_weapon_drop* cvars, and the same floor on a client.

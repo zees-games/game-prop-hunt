@@ -373,7 +373,7 @@ func _test_a_decoy_is_charged() -> void:
 
 ## A connected hunter's drawn gun takes the server's ammunition count, read from the owner-only snapshot fields, once it has gone quiet.
 ## The online half of `PhClient.correct_drawn` (headless_run reads the world's rig): a real PhClient, not in the tree, is handed this suite's client bridge and the server's count is set apart from the drawn one.
-## Armed: with the online branch of `_server_count` returning nothing, or `correct_drawn` not writing, the last checks fail.
+## Armed: with the online branch of the native `server_count` returning nothing, or `correct_drawn` not writing, the last checks fail.
 func _test_the_drawn_gun_takes_the_server_count() -> void:
 	_section("a connected hunter's drawn gun takes the server's ammunition count")
 	var server_me := _server_me()
@@ -412,7 +412,7 @@ func _test_the_drawn_gun_takes_the_server_count() -> void:
 			break
 		var _o := drawn.simulate_tick(command, _tick + i)
 
-	var source: Dictionary = client.call(&"_server_count")
+	var source: Dictionary = client.call(&"server_count")
 	_check(drawn != null and drawn.current_def() != null and drawn.current_def().id == server_def.id
 		and drawn.arsenal.current().magazine == server_def.magazine,
 		"the client draws the server's gun, full, as a fresh drawn gun is",
