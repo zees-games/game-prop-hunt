@@ -61,7 +61,7 @@ var _survey_at: int = 0
 ## What the survey needs that no random draw changes, made before its tick: the stages done for `_baked`, the nav answer for each side of each surveyed piece, and the kin counts.
 var _ahead_stage: int = 0
 var _ahead_sides: Array = []
-var _ahead_usable: Array[int] = []
+var _ahead_usable: PackedInt32Array = PackedInt32Array()
 var _ahead_kin: PackedInt32Array = PackedInt32Array()
 var _ahead_near: PackedInt32Array = PackedInt32Array()
 
@@ -146,7 +146,7 @@ func _bake(map: Node3D, doc: Dictionary, key: String) -> void:
 	_nav_places = false
 	_ahead_stage = 0
 	_ahead_sides.clear()
-	_ahead_usable.clear()
+	_ahead_usable = PackedInt32Array()
 	_ahead_kin = PackedInt32Array()
 	_ahead_near = PackedInt32Array()
 	var still: Array = [map.get("_solid"), map.get("_furniture")]
@@ -191,19 +191,9 @@ func _set_survey_tick() -> void:
 
 
 ## Bakes and surveys the map now built, once per map. Only where bots run.
-## Indices of the floor furniture a prop may become.
-func _usable_furniture(props: Array, catalogue: Object, rules: GSPropDisguiseRules) -> Array[int]:
-	var usable: Array[int] = []
-	var floor_y := _ground_floor(game.get("map_doc"))
-	for i in range(props.size()):
-		var prop: Dictionary = props[i]
-		var frame: Transform3D = prop["transform"]
-		if frame.origin.y > floor_y + 0.3:
-			continue
-		if not bool(catalogue.call("may_disguise", prop["id"])) or not GSPropDisguise.may_take(prop["size"], rules).ok:
-			continue
-		usable.append(i)
-	return usable
+## Indices of the floor furniture a prop may become (gs-sim's `GSSimStandIns.usable`).
+func _usable_furniture(props: Array, catalogue: Object, rules: GSPropDisguiseRules) -> PackedInt32Array:
+	return stand_ins().usable(props, catalogue, rules, _ground_floor(game.get("map_doc")) + 0.3)
 
 
 ## The ground floor the furniture stands on: 0, or the props' lowest start (feet 0.05 m up) when that is
@@ -242,7 +232,7 @@ func _prepare_ahead_step(map: Node3D) -> void:
 
 
 ## For each surveyed piece, the nav place beside each of its four sides, or none: `[{prop, on: [Vector3 or null]}]`.
-func _sides_beside(props: Array, usable: Array[int]) -> Array:
+func _sides_beside(props: Array, usable: PackedInt32Array) -> Array:
 	var out := []
 	var step := maxf(1.0, float(usable.size()) / float(SURVEY_PLACES))
 	var k := 0.0
@@ -352,7 +342,7 @@ func _prepare() -> void:
 
 
 ## Sets the annotator going over the baked mesh, told which pieces of furniture a prop may be.
-func _start_annotator(map: Node3D, props: Array, usable: Array[int], _catalogue: Object) -> void:
+func _start_annotator(map: Node3D, props: Array, usable: PackedInt32Array, _catalogue: Object) -> void:
 	_job = null
 	annotations = null
 	if not nav.is_ready() or nav.mesh == null:

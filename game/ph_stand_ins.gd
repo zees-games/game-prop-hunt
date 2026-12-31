@@ -56,6 +56,20 @@ func kin(props: Array, radius: float) -> PackedInt32Array:  # perf-lint: allow u
 	return _table.call(&"kin", at, kinds, radius)  # perf-lint: allow dynamic_call a survey, not a tick
 
 
+## Which of [param props] a player may hide as and that start no higher than [param top].
+func usable(props: Array, catalogue: Object, rules: GSPropDisguiseRules, top: float) -> PackedInt32Array:  # perf-lint: allow untyped_array a survey, not a tick
+	if _native() == null:
+		return PackedInt32Array()
+	return _table.call(&"usable", props, catalogue, rules, top)  # perf-lint: allow dynamic_call a survey, not a tick
+
+
+## The kind of the piece nearest to [param at] a player may hide as, or none.
+func nearest(props: Array, catalogue: Object, rules: GSPropDisguiseRules, at: Vector3) -> StringName:  # perf-lint: allow untyped_array a pick, not a tick
+	if _native() == null:
+		return &""
+	return _table.call(&"nearest", props, catalogue, rules, at)  # perf-lint: allow dynamic_call a pick, not a tick
+
+
 func _code(kind: StringName) -> int:
 	if not _kinds.has(kind):
 		_kinds[kind] = _kinds.size()

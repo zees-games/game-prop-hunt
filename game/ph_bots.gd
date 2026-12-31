@@ -104,17 +104,8 @@ func _settle(player: PhPlayer, spot: Dictionary) -> void:
 
 ## No mesh to survey: becomes the nearest piece it may.
 func _become_nearest(player: PhPlayer) -> void:
-	var map: Node3D = game.get("map")
-	var catalogue: Object = game.get("props_catalogue")
-	var rules: GSPropDisguiseRules = game.get("rules")
-	var at := player.controller.state.position
-	var best: StringName = &""
-	var best_d := INF
-	for prop: Dictionary in (map.get("props") as Array):
-		var d := at.distance_to((prop["transform"] as Transform3D).origin)
-		if d < best_d and bool(catalogue.call("may_disguise", prop["id"])) and GSPropDisguise.may_take(prop["size"], rules).ok:
-			best_d = d
-			best = prop["id"]
+	var props: Array = (game.get("map") as Node3D).get("props")
+	var best := stand_ins().nearest(props, game.get("props_catalogue"), game.get("rules"), player.controller.state.position)
 	if best != &"":
 		var _worn: bool = game.call("disguise_as", player.player_id, best)
 
