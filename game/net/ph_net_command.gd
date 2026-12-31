@@ -32,8 +32,3 @@ func _wire_layout() -> PackedFloat64Array:
 
 func _wire_names() -> PackedStringArray:
 	return stock_names()
-
-
-func _equals(other: GSNetInput) -> bool:
-	var them := other as PhNetCommand
-	return them != null and slot == them.slot and aim == them.aim and move.equals(them.move)
