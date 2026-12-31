@@ -3,7 +3,6 @@ extends "ph_client_settings.gd"
 const FpsCommand := GSFpsCommand
 const PhRoundFrame := preload("ph_round_frame.gd")
 ## The killcam's frame while there is nothing to record.
-const NO_SHOT: Dictionary[Variant, Variant] = {}
 const KillPovView := preload("ph_kill_pov_view.gd")
 const PhBreakFx := preload("ph_break_fx.gd")
 const PhServices := preload("ph_services.gd")
@@ -160,13 +159,6 @@ func _build_projectile_view() -> void:
 	projectile_view.projectiles = game.projectiles
 	add_child(projectile_view)
 	game.blast_drawn.connect(_on_blast)
-
-
-func _on_blast(at: Vector3, _weapon_id: StringName) -> void:
-	if game.effects != null:
-		var _burst := game.effects.spawn(PhGame.BLAST_FX, Transform3D(Basis.IDENTITY, at))
-	if audio != null:
-		var _heard := audio.on_blast(at)
 
 
 func _start_offline() -> void:
@@ -382,8 +374,7 @@ func _hear_the_world() -> void:
 	game.phase_changed.connect(_on_phase)
 	game.round_began.connect(func(n: int, _map: StringName) -> void: _on_round(n, true, 0))
 	game.round_over.connect(func(n: int, winner: int, why: String) -> void: _on_round(n, false, winner, why))
-	game.player_died.connect(func(id: StringName, by: StringName, why: StringName, weapon_id: StringName) -> void:
-		_on_death(_session(id), _session(by) if by != &"" else 0, why, weapon_id))
+	game.player_died.connect(_offline_death)
 	game.disguise_changed.connect(func(id: StringName) -> void:
 		var who: PhPlayer = game.players.get(id)
 		_on_disguise(_session(id), who != null and who.set_aside != null and not who.is_disguised()))
@@ -780,10 +771,11 @@ func _restore_loadout() -> void:
 func _build_killcam() -> void:
 	killcam = PhKillcam.new()
 	killcam.name = "RoundKillcam"
+	killcam._client = self
 	killcam.players_fn = func() -> Array: return game.players.values() if game != null else []
 	killcam.player_for_fn = func(key: StringName) -> Variant: return game.players.get(key) if game != null else null
 	killcam.shot_fn = _killcam_shot
-	killcam.colour_fn = func(p: PhPlayer) -> Color: return game.side_colour(game.team_of(p.player_id))
+	killcam.colour_fn = _killcam_colour
 	killcam.seconds_fn = func() -> float: return _killcam_sec if _killcam_sec >= 0.0 else game.config.killcam_seconds
 	killcam.camera_mode_fn = func() -> int: return _killcam_camera
 	killcam.world_mask = game.physics.layer_mask(&"world") | game.physics.layer_mask(&"prop") if game.physics != null else 1
@@ -1033,11 +1025,3 @@ func describe() -> Dictionary:
 func _toy_sound(id: StringName, at: Vector3, strength: float) -> void:
 	if audio != null:
 		var _played := audio.on_toy(id, at, strength)
-
-
-## One recorded frame of everybody, for the killcam.
-# native-twin: GSSimRoundFrame.shot
-func _killcam_shot() -> Dictionary[Variant, Variant]:
-	if PhRoundFrame.native == null or game == null:
-		return NO_SHOT
-	return PhRoundFrame.native.shot(game.players.values(), net != null and net.is_running(), player)

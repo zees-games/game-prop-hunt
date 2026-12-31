@@ -28,11 +28,8 @@ var _held_arms: Node3D = null
 const PhAudio := preload("ph_audio.gd")
 const PhSpawnEdit := preload("ph_spawn_edit.gd")
 const PhBindings := preload("ph_bindings.gd")
-const PhDebris := preload("ph_debris.gd")
 const PhTouch := preload("ph_touch.gd")
 const PhWeaponIcons := preload("ph_weapon_icons.gd")
-## How long a found prop's own pieces take to shrink away as it pops.
-const PROP_POP_SECONDS := 0.35
 ## Where the dead lie: gs-player-char's ragdolls under the game's (the server's) rules.
 var ragdolls: GSPlayerRagdolls = null
 var _sampler: GSFpsSampler = null
@@ -88,41 +85,6 @@ func _player_of(session_id: int) -> PhPlayer:
 	if session_id == _watch_id and player != null:
 		return player
 	return game.players.get(PhNetBridge.player_key(session_id))
-
-
-func _on_death(session_id: int, by: int, why: StringName, weapon_id: StringName = &"") -> void:
-	var who := _player_of(session_id)
-	var mine := session_id == _watch_id
-	var was_hunter := who != null and game.team_of(who.player_id) == PhGame.HUNTERS
-
-	_note_death(who, _player_of(by) if by != 0 else null, weapon_id)
-
-	if audio != null and who != null:
-		var _heard := audio.on_death(who.global_position, mine, was_hunter)
-
-	# The furniture finished a hunter: they come apart, the way the brief asked. Anybody else
-	# falls (a person) or bursts (a prop): see _fall.
-	if why == PhGame.DIED_DECOY and who != null and _break_rules != null:
-		var _broke := who.break_body(_break_rules, Vector3.UP, session_id * 7919 + game.round_number)
-	else:
-		_fall(who)
-
-	if chat == null:
-		return
-
-	var name_of := who.display_name if who != null else "somebody"
-	var hunter := _player_of(by)
-	var line := "%s is out" % name_of
-
-	match why:
-		PhGame.DIED_SHOT:
-			line = "%s was found by %s" % [name_of, hunter.display_name] if hunter != null else "%s was found" % name_of
-		PhGame.DIED_DECOY:
-			line = "%s was beaten by the furniture" % name_of
-		PhGame.DIED_FELL:
-			line = "%s fell" % name_of
-
-	chat.say_locally(line, Color(0.80, 0.82, 0.86))
 
 
 ## B: a hunter's primary and secondary, as cards. Solo the world's loadouts answer; connected the server does (gs-loadout's `/loadout`).
@@ -266,62 +228,6 @@ func _build_settings() -> void:
 		board = platform.board as GSMenuScoreboard
 		_dress_board()
 		_use_loadout_menu()
-
-
-## [param who]'s body goes down the way the server picked ([member PhPlayer.death]), from what this client draws of them.
-## A person is copied into a ragdoll; a disguised prop does what `PhConfig.prop_death` says (burst, topple, or vanish).
-## Nothing drawn here (your own first-person body), nothing. Called from [method _on_death] before the next frame hides it.
-func _fall(who: PhPlayer) -> void:
-	if who == null or ragdolls == null:
-		return
-	var death: GSPlayerDeath = who.death if who.death != null else GSPlayerDeath.new()
-	if game.physics != null:
-		# The building and the furniture: a body lands on them and on nothing else.
-		game.ragdoll_rules.collision_mask = game.physics.layer_mask(&"world") | game.physics.layer_mask(&"prop")
-
-	if who.prop_model != null and who.prop_model.visible and who.prop_model.is_inside_tree():
-		match game.config.prop_death:
-			0:
-				_burst_prop(who, death)
-			1:
-				var _toppled := ragdolls.spawn(who.prop_model, death)
-			_:
-				who.prop_model.visible = false
-		return
-
-	if who.figure == null or not who.figure.visible or not who.figure.is_inside_tree():
-		return
-	var velocity := who.controller.state.velocity if who.controller != null else Vector3.ZERO
-	var _body := ragdolls.spawn(who.figure, death, velocity)
-
-
-## A found prop pops: its own meshes thrown the way the shot went and shrinking to nothing in
-## [constant PROP_POP_SECONDS], in a spray of chips of its colour (`ph_debris.gd`, the debris a
-## shot-up piece of furniture throws, which keeps its pieces whole).
-func _burst_prop(who: PhPlayer, death: GSPlayerDeath) -> PhDebris:
-	var parts: Array = []
-	var bounds := AABB()
-	var seeded := false
-	for node: Node in who.prop_model.find_children("*", "MeshInstance3D", true, false):
-		var mesh := node as MeshInstance3D
-		if mesh.mesh == null or not mesh.is_visible_in_tree():
-			continue
-		parts.append([mesh.mesh, mesh.global_transform])
-		var box := mesh.global_transform * mesh.get_aabb()
-		bounds = box if not seeded else bounds.merge(box)
-		seeded = true
-	who.prop_model.visible = false
-	if not seeded:
-		return null
-	var debris := PhDebris.new()
-	debris.name = "PropDebris_%s" % String(who.player_id)
-	debris.pop_seconds = PROP_POP_SECONDS
-	debris.chips = PhDebris.CHIPS * 3
-	game.add_child(debris)
-	var direction := death.direction if death.direction.length_squared() > 0.0001 else Vector3.UP
-	debris.burst(parts, bounds.get_center(), bounds.size, direction,
-		game.physics.layer_mask(&"world") if game.physics != null else 1, death.roll_seed)
-	return debris
 
 
 func _suspend_input(suspended: bool) -> void:

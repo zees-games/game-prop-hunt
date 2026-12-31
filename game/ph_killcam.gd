@@ -1,4 +1,4 @@
-extends Node
+extends GSSimPhKillcam
 
 const PhPlayer := preload("ph_player.gd")
 const PhRoundFrame := preload("ph_round_frame.gd")
@@ -52,6 +52,7 @@ var camera_mode_fn: Callable = func() -> int: return GSKillViewRules.Camera.EYE
 ## Layers the camera boom stops against.
 var world_mask: int = 1
 
+var _client: Node = null
 var _previous_camera: Camera3D = null
 var _framing: GSKillcamFraming = null
 var _base_fov: float = 75.0
@@ -78,21 +79,12 @@ func is_playing() -> bool:
 	return killcam != null and killcam.is_active()
 
 
-## Records this frame, once a frame after every body is presented; while the replay runs it
-## re-applies the replayed frame instead, over what presentation just drew.
-func frame() -> void:
-	if is_playing():
-		if killcam.state == GSKillcam.State.WAITING:
-			_record()
-		return
-	_record()
-
-
 ## A moment worth replaying: [param subject] is whose eyes the replay is behind, [param what]
 ## the banner's words ("reached the end", "caught by a trap"), [param victim] the one a shot
 ## put down or "", [param weapon_id] what did it, for the banner's icon.
 func note_moment(subject: StringName, what: String, victim: String = "", weapon_id: StringName = &"") -> void:
-	buffer.note_event(now_fn.call(), &"moment", {"subject": String(subject), "what": what, "victim": victim, "weapon_id": String(weapon_id)})
+func note_moment(subject: StringName, what: String, victim: String = "", weapon_id: StringName = &"") -> void:
+	note_event(subject, what, victim, weapon_id)
 
 
 ## The round ended: replay its last moment if there is one to show. False means [signal over]
@@ -133,11 +125,6 @@ func _player(key: StringName) -> Node:
 	return p as Node if p is Node and is_instance_valid(p) else null
 
 
-func _record() -> void:
-	if shot_fn.is_valid():
-		var _kept := buffer.push_frame(now_fn.call(), shot_fn.call())
-
-
 func _on_started(_kill: Dictionary) -> void:
 	_previous_camera = get_viewport().get_camera_3d() if is_inside_tree() else null
 	if _previous_camera != null and _previous_camera != camera:
@@ -152,39 +139,6 @@ func _on_started(_kill: Dictionary) -> void:
 			_hidden[n] = bool((n as Object).get(&"visible"))
 			(n as Object).set(&"visible", false)
 	GSLog.info(CHANNEL, "round killcam", killcam.describe())
-
-
-func _apply(s: Dictionary) -> void:
-	var native := PhRoundFrame.native
-
-	if native == null or not players_fn.is_valid():
-		return
-
-	var subject := String(killcam.kill()["data"].get("subject", ""))
-	var victim := String(killcam.kill()["data"].get("victim", ""))
-	var behind := int(camera_mode_fn.call()) == GSKillViewRules.Camera.BEHIND
-
-	if not camera.current:
-		camera.make_current()
-
-	var put: Array = native.replay(
-		players_fn.call(), s["a"], s["b"], s["alpha"], subject, victim, behind, _touched, colour_fn,
-		get_process_delta_time(), _figures
-	)
-
-	if not put[0]:
-		return
-
-	if _framing == null:
-		_framing = GSKillcamFraming.new(camera.get_world_3d() if is_inside_tree() else null, world_mask)
-
-	_framing.probe.collision_mask = world_mask
-	var v := _framing.place(int(camera_mode_fn.call()), put[1], _base_fov, put[2], get_process_delta_time())
-	camera.global_transform = v["transform"]
-	camera.fov = v["fov"]
-
-	if present_fn.is_valid():
-		present_fn.call({"camera": camera, "aux": put[3], "fov": camera.fov, "behind": behind})
 
 
 func _on_finished(skipped: bool) -> void:

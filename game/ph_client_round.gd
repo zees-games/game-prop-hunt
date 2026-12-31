@@ -145,17 +145,6 @@ func _portrait(atlas: String) -> Texture2D:
 
 
 
-## A hider found is the moment, seen from the hunter who found them; anything else from the
-## victim's own eyes.
-func _note_death(victim: PhPlayer, by: PhPlayer, weapon_id: StringName = &"") -> void:
-	if killcam == null or victim == null:
-		return
-	if by != null and by != victim:
-		killcam.note_moment(by.player_id, "found", victim.display_name, weapon_id)
-	else:
-		killcam.note_moment(victim.player_id, "out")
-
-
 ## `mp_killcam_time`, from the server's replicated cvar.
 func _on_killcam_cvar(cvar_name: String, value: String) -> void:
 	if cvar_name == "mp_killcam_time" and value.strip_edges().is_valid_float():
@@ -233,8 +222,3 @@ func _end_round_presentation() -> void:
 	if _round_board_open and board != null:
 		board.close()
 	_round_board_open = false
-
-
-func _killcam_frame() -> void:
-	if killcam != null and game != null:
-		killcam.frame()
