@@ -1,4 +1,5 @@
 extends "ph_game_setup.gd"
+const _disguise_type := GSPropDisguise
 
 const PhRoundFrame := preload("ph_round_frame.gd")
 const PhMapDoc := preload("ph_map_doc.gd")
@@ -171,8 +172,6 @@ var remote_props: int = -1
 var remote_hunters: int = -1
 var remote_playable: bool = false
 
-## Scratch for _make_room, reused so a request allocates nothing.
-var _spots: Array[Vector3] = []
 ## A refusal with a formatted reason; held as a Callable because it is a rare request refusal, not per-frame work.
 var _refuse_fmt: Callable = _refuse_formatted
 var _rounds_on_map: int = 0
@@ -1030,18 +1029,6 @@ func _decide(winner: int, why: String) -> void:
 	GSLog.info(CHANNEL, "the round is decided", {"winner": winner, "why": why})
 
 
-## Queues a disguise request for the next tick; what the net bridge and an offline client call.
-## The look and the room check are space queries, which may only run in the physics step, and a request arrives between ticks.
-## The outcome reaches the player through [signal refused] and [signal disguise_changed], as it did.
-func queue_disguise(id: StringName) -> void:
-	_pending_hide.append({"id": id, "reveal": false})
-
-
-## Queues a reveal request for the next tick; see [method queue_disguise].
-func queue_reveal(id: StringName) -> void:
-	_pending_hide.append({"id": id, "reveal": true})
-
-
 ## Requests waiting for the next tick.
 var _pending_hide: Array[Dictionary] = []
 
@@ -1095,59 +1082,6 @@ func disguise_as(id: StringName, prop_id: StringName) -> bool:
 
 	_wear(player, next)
 	return true
-
-
-## Makes sure [param player] has room for [param next]'s hull, moving them a little if needed; false when nowhere near is enough.
-## A hull changes size in place, leaving a capsule half inside a wall that each machine would shove out differently,
-## so the server looks first: where they stand, then a step to each side, never through a wall or off the floor.
-func _make_room(player: PhPlayer, next: GSPropDisguise) -> bool:
-	var world := get_world_3d()
-
-	if world == null or physics == null or player.controller == null:
-		return true
-
-	var hull := next.standing_hull(rules) if next.is_disguised() \
-		else Vector2(PhPlayer.BODY_RADIUS, PhPlayer.BODY_HEIGHT)
-	var at := player.controller.state.position
-	var space := world.direct_space_state
-	var mask := physics.layer_mask(&"world") | physics.layer_mask(&"prop")
-
-	var capsule := CapsuleShape3D.new()
-	# A hair under the real size, or a hull resting on the floor and touching a wall counts
-	# as being inside both.
-	capsule.radius = maxf(hull.x - 0.03, 0.05)
-	capsule.height = maxf(hull.y - 0.06, capsule.radius * 2.0)
-	var query := PhysicsShapeQueryParameters3D.new()
-	query.shape = capsule
-	query.collision_mask = mask
-
-	_spots.clear()
-	_spots.append(at)
-
-	for ring in [0.3, 0.6]:
-		for k in range(8):
-			var a := TAU * float(k) / 8.0
-			_spots.append(at + Vector3(cos(a), 0.0, sin(a)) * ring)
-
-	for spot in _spots:
-		query.transform = Transform3D(Basis.IDENTITY, spot + Vector3(0.0, hull.y * 0.5 + 0.02, 0.0))
-
-		if not space.intersect_shape(query, 1).is_empty():
-			continue
-
-		if spot != at:
-			var middle := Vector3(0.0, minf(hull.y, player.hull_height()) * 0.5, 0.0)
-			var through := PhysicsRayQueryParameters3D.create(at + middle, spot + middle, mask)
-			var down := PhysicsRayQueryParameters3D.create(spot + Vector3(0.0, 0.3, 0.0), spot + Vector3(0.0, -0.5, 0.0), mask)
-
-			if not space.intersect_ray(through).is_empty() or space.intersect_ray(down).is_empty():
-				continue
-
-			player.place_at(spot, player.controller.state.yaw)
-
-		return true
-
-	return false
 
 
 func _refuse_formatted(id: StringName, template: String, arg: Variant) -> void:
@@ -1232,48 +1166,6 @@ func reveal(id: StringName) -> bool:
 	return false
 
 
-## Turns a prop: [enum Turn]. Server side.
-func turn(id: StringName, how: int) -> bool:
-	var player: PhPlayer = players.get(id)
-
-	if player == null or not player.is_disguised() or not player.is_alive():
-		return false
-
-	# Turned on a copy: a lean changes the hull (a bookcase laid down is long and low, stood on
-	# its end tall), and a hull that does not fit where the prop is gets room made or is refused,
-	# as a new disguise does. Never into a wall, never under the floor.
-	var d := player.disguise.duplicate_value()
-	var changed := true
-
-	match how:
-		Turn.LOCK:
-			d.set_locked(not d.locked, player.controller.state.yaw)
-		Turn.TILT_FORWARD:
-			changed = d.tilt(1, true, rules)
-		Turn.TILT_BACK:
-			changed = d.tilt(-1, true, rules)
-		Turn.TILT_LEFT:
-			changed = d.tilt(1, false, rules)
-		Turn.TILT_RIGHT:
-			changed = d.tilt(-1, false, rules)
-		Turn.STRAIGHTEN:
-			d.straighten()
-		_:
-			changed = false
-
-	if not changed:
-		return false
-
-	if how != Turn.LOCK and not d.standing_hull(rules).is_equal_approx(player.disguise.standing_hull(rules)) \
-			and not _make_room(player, d):
-		refused.emit(id, "There is no room to turn it that way here.")
-		return false
-
-	player.apply_disguise(d)
-	disguise_changed.emit(id)
-	return true
-
-
 ## The flashlight config, made on first use.
 func flashlight_conf() -> GSFlashlightConfig:
 	if flashlight_config == null:
@@ -1294,54 +1186,6 @@ func _advance_flashlights() -> void:
 ## The map document's id as a string, (ids are strings).
 func map_id_str() -> String:
 	return String(map_doc.get("id", ""))
-
-
-## A living player switches their light, either side. Refused where the map or the config disallows it. Server side.
-func toggle_flashlight(id: StringName) -> bool:
-	var player: PhPlayer = players.get(id)
-	var cfg := flashlight_conf()
-
-	if player == null or not player.is_alive() or player.watching \
-			or not GSFlashlightRules.allowed_on(cfg, str(map_doc.get("id", ""))):
-		return false
-
-	player.flashlight = not player.flashlight
-	return true
-
-
-## A prop taunts, by choice. [param taunt_id] empty picks one. Server side.
-func taunt(id: StringName, taunt_id: StringName = &"") -> bool:
-	var player: PhPlayer = players.get(id)
-
-	if player == null or not player.is_alive() or player.watching or team_of(id) != PROPS:
-		return false
-
-	# Taunts start with the seek. A hunter cannot move yet, so a taunt during the hide is no
-	# risk; and the hunter's client is told nothing about where the props are then, so it
-	# would play the sound from wherever it last saw them, which is the wrong place.
-	if phase != Phase.SEEK:
-		refused.emit(id, "Taunts start when the hunters are let go.")
-		return false
-
-	var may := taunts.may_taunt(id, _now())
-
-	if not may.ok:
-		refused.emit(id, may.error.message)
-		return false
-
-	var played := taunts.taunt(id, _now(), taunt_id, false, _tick)
-
-	if played.is_empty():
-		return false
-
-	player.points += int(played["points"])
-	player.taunting_id = played["id"]
-
-	if progress != null:
-		progress.on_taunted(id, false)
-
-	taunted.emit(id, played["id"], false)
-	return true
 
 
 ## Every prop standing still too long, made to taunt; and the meter on the way there.
@@ -1563,17 +1407,6 @@ func set_tick_rate(rate: int) -> bool:
 		match_node.config.tick_rate = rate
 
 	return true
-
-
-## A disguise the server decided, on this client's copy of the player.
-func apply_disguise_wire(id: StringName, wire: Dictionary) -> void:
-	var player: PhPlayer = players.get(id)
-
-	if player == null:
-		return
-
-	player.apply_disguise(GSPropDisguise.from_wire(wire))
-	disguise_changed.emit(id)
 
 
 ## What the stand-ins press this tick: [code]ph_bots.gd[/code] (hide as what belongs where you

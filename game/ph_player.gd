@@ -1,4 +1,5 @@
-extends CharacterBody3D
+extends GSSimPhPlayer
+const _disguise_type := GSPropDisguise
 
 const PhRoundFrame := preload("ph_round_frame.gd")
 const PhConfig := preload("ph_config.gd")
@@ -256,44 +257,6 @@ func delta_for_tick() -> float:
 	return 1.0 / float(maxi(tick_rate, 1))
 
 
-func is_disguised() -> bool:
-	return disguise != null and disguise.is_disguised()
-
-
-## Wears [param next], or their own body for an empty one, and moves the hull to match.
-## The hull is written into the live tunables, not swapped: the motor holds them by reference and reads them every sweep,
-## and a new object would need the motor rebuilt, which mid-round resets the state a predicting client is replaying.
-func apply_disguise(next: GSPropDisguise) -> void:
-	disguise = next if next != null else GSPropDisguise.new()
-
-	var t := controller.tunables if controller != null else null
-
-	if t == null:
-		return
-
-	if disguise.is_disguised() and rules != null:
-		# The leant box's hull: a bottle on its side is low and long (gs-props' standing_hull).
-		var hull := disguise.standing_hull(rules)
-		t.radius = hull.x
-		t.stand_height = hull.y
-		# A prop does not crouch: it is the height it is. The crouch height equal to the stand
-		# height is what tells the motor so, and keeps validate() happy (never shorter than
-		# twice the radius).
-		t.crouch_height = hull.y
-		# A step under the hull's own height, or a bottle steps up onto a table.
-		t.step_height = minf(BODY_STEP, hull.y * 0.45)
-		t.can_crouch = false
-	else:
-		t.radius = BODY_RADIUS
-		t.stand_height = BODY_HEIGHT
-		t.crouch_height = BODY_CROUCH
-		t.step_height = BODY_STEP
-		t.can_crouch = true
-
-	if body_ready():
-		_fit_hitboxes()
-
-
 ## The hull's height now: a prop's, or a person's.
 func hull_height() -> float:
 	return controller.tunables.stand_height if controller != null else BODY_HEIGHT
@@ -367,33 +330,6 @@ func build_hitboxes(combat: GSCombatManager) -> void:
 	_fit_hitboxes()
 
 
-## Turns the hitboxes to whoever this player is now. Every tick on the server.
-## A prop has no head: every hit is the same hit, which is what makes a small prop survivable; a headshot multiplier on a bottle kills it with a pistol.
-func _fit_hitboxes() -> void:
-	if not body_ready():
-		return
-
-	var disguised := is_disguised()
-	if _chest_box != null:
-		_chest_box.enabled = not disguised
-	if _head_box != null:
-		_head_box.enabled = not disguised
-
-	if _prop_box != null:
-		_prop_box.enabled = disguised
-
-		if disguised:
-			# The box turned about its middle, the middle at half the leant height: what is drawn.
-			var size := disguise.size
-			_prop_box.half_extents = size * 0.5
-			_prop_box.transform = disguise.box_transform(controller.state.yaw if controller != null else 0.0)
-			hitboxes.bounds_offset = Vector3(0.0, disguise.middle_height(), 0.0)
-			hitboxes.bounds_radius = maxf(size.length() * 0.6, 0.5)
-		else:
-			hitboxes.bounds_offset = Vector3(0.0, 0.9, 0.0)
-			hitboxes.bounds_radius = 1.5
-
-
 ## Every tick on the authority: the prop's hitbox follows the view while it is not locked.
 func refit() -> void:
 	if is_disguised() and not disguise.locked:
@@ -451,10 +387,6 @@ func retune() -> void:
 		sampler.tunables = controller.tunables
 
 	apply_disguise(held)
-
-
-func is_alive() -> bool:
-	return health == null or health.alive
 
 
 ## Draws the beacon at [param at], from the admin's flag or the rule's. Returns whether it
