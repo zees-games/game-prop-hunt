@@ -2,6 +2,9 @@ extends GSSimPhNet
 
 const _io_result := GSResult
 const Movement := GSFpsNetSync
+const Death := GSPlayerDeath
+const Spawn := GSWeaponSpawn
+const CHAT_KINDS := GSChatMessage.KIND_NAMES
 var net: GSNetManager = null
 var link: Node = null
 var rtt_source: Callable = Callable()
@@ -230,20 +233,14 @@ func attach(p_game: Object, p_net: GSNetManager) -> GSResult:
 		game.round_over.connect(_on_round_over)
 		game.phase_changed.connect(_on_phase_changed)
 		game.player_died.connect(_on_player_died)
-		game.side_changed.connect(func(id: StringName, side: int) -> void:
-			_broadcast(PhEvents.Kind.TEAM, PhEvents.write_team(session_of(id), side))
-		)
+		game.side_changed.connect(_on_side_changed)
 		game.disguise_changed.connect(_on_disguise_changed)
-		game.taunted.connect(func(id: StringName, taunt_id: StringName, forced: bool) -> void:
-			_broadcast(PhEvents.Kind.TAUNT, PhEvents.write_taunt(session_of(id), taunt_id, forced)))
+		game.taunted.connect(_on_taunted)
 		# Here and not in the module: the net suite has no module, and mg-deathrun found a handout
 		# wired there that reached nobody in it.
 		game.player_armed.connect(announce_armed)
 		# To the shooter alone: a hit marker is that player's business.
-		game.hit_landed.connect(func(id: StringName, point: Vector3, killed: bool, headshot: bool) -> void:
-			var hit_peer := peer_for_player(session_of(id))
-			if hit_peer > 0:
-				_tell(hit_peer, PhEvents.Kind.HIT, PhEvents.write_hit(point, killed, headshot)))
+		game.hit_landed.connect(_on_hit_landed)
 		# To the one who asked or paid, never broadcast: a refusal is that person's business, and
 		# what a decoy cost a hunter tells everybody else where they are standing.
 		game.refused.connect(func(id: StringName, why: String) -> void:
@@ -252,21 +249,13 @@ func attach(p_game: Object, p_net: GSNetManager) -> GSResult:
 				notice(peer_id, why))
 		# Everybody: a bottle shot to bits is a bottle gone for everybody, and its debris is
 		# what tells a hunter across the room that somebody is shooting there.
-		game.prop_broken.connect(func(index: int, direction: Vector3) -> void:
-			_broadcast(PhEvents.Kind.BROKEN, PhEvents.write_broken(index, direction, false)))
-		game.decoy_hit.connect(func(id: StringName, amount: float) -> void:
-			var peer_id := peer_for_player(session_of(id))
-			if peer_id > 0:
-				_tell(peer_id, PhEvents.Kind.DECOY, PhEvents.write_decoy(amount)))
+		game.prop_broken.connect(_on_prop_broken)
+		game.decoy_hit.connect(_on_decoy_hit)
 		# Everybody: a grenade in the air is everybody's business, and the throw is all a client
 		# needs to fly the same one. Hunters throw only in the seek, so nothing here crosses the
 		# blindfold.
 		if game.projectiles != null:
-			game.projectiles.launched.connect(func(f: RefCounted) -> void:
-				var spawn: GSWeaponSpawn = f.get(&"spawn")
-				var thrower := session_of(game.entities.key_for_id(spawn.owner_entity))
-				_broadcast(PhEvents.Kind.LAUNCH, PhEvents.write_launch(int(f.get(&"id")), spawn, thrower)))
-
+			game.projectiles.launched.connect(_on_launched)
 		if game.spectate != null:
 			game.spectate.view_changed.connect(_on_spectate_changed)
 
@@ -587,14 +576,6 @@ func _tell_every_disguise(peer_id: int) -> void:
 			_tell(peer_id, PhEvents.Kind.DISGUISE, _disguise_body(id))
 
 
-func _on_player_died(player_id: StringName, by: StringName, why: StringName, weapon_id: StringName) -> void:
-	var who: PhPlayer = game.players.get(player_id) if game != null else null
-	_broadcast(PhEvents.Kind.DEATH, PhEvents.write_death(
-		session_of(player_id), session_of(by) if by != &"" else 0, why,
-		who.death if who != null else null, weapon_id
-	))
-
-
 ## A view changed on the server, told to its owner and nobody else.
 ## Who somebody watches is private; a stand-in (peer zero) is told nothing, which `_tell` guarantees.
 func _on_spectate_changed(key: String) -> void:
@@ -615,23 +596,6 @@ func _on_spectate_changed(key: String) -> void:
 	_tell(peer_id, PhEvents.Kind.SPECTATE, PhEvents.write_spectate(
 		session_id, int(view.mode), target, killer, view.death_position
 	))
-
-
-## Says what somebody was handed.
-func announce_armed(player_id: StringName, weapon_id: StringName) -> void:
-	_broadcast(PhEvents.Kind.ARMED, PhEvents.write_armed(session_of(player_id), weapon_id))
-
-
-
-## Text for one player: a refusal, a rate limit, a command's reply.
-## Sent to the one person who asked; a broadcast refusal would be a punishment announced to everybody.
-func notice(peer_id: int, text: String) -> void:
-	_tell(peer_id, PhEvents.Kind.NOTICE, PhEvents.write_notice(text))
-
-
-## One routed line to one peer. What [GSGameServices] sends through, via the link.
-func send_chat(peer_id: int, wire: Dictionary) -> void:
-	_tell(peer_id, PhEvents.Kind.CHAT, PhEvents.write_chat(wire))
 
 
 func _on_request(message: GSNetMessage) -> void:
@@ -895,52 +859,6 @@ func _on_event(message: GSNetMessage) -> void:
 				game.phase_elapsed = 0.0
 
 				phase_received.emit(int(moved["phase"]))
-		PhEvents.Kind.DEATH:
-			var death := PhEvents.read_death(reader)
-
-			if bool(death["ok"]):
-				# The fall goes on the player before anybody hears of the death, so the client
-				# that draws it reads the server's pick.
-				var fell: PhPlayer = game.players.get(player_key(int(death["player_id"]))) \
-					if game != null else null
-				if fell != null and death.has("death"):
-					fell.death = death["death"]
-				death_received.emit(
-					int(death["player_id"]), int(death["by"]), death["why"], death["weapon_id"]
-				)
-		PhEvents.Kind.LAUNCH:
-			var launch := PhEvents.read_launch(reader)
-
-			if bool(launch["ok"]) and game.projectiles != null:
-				var thrower: PhPlayer = game.players.get(player_key(int(launch["thrower"])))
-				var owner := thrower.entity_id if thrower != null else 0
-				var _copy: RefCounted = game.projectiles.launch(PhEvents.spawn_from_launch(launch, owner), int(launch["id"]))
-		PhEvents.Kind.HIT:
-			var hit := PhEvents.read_hit(reader)
-
-			if bool(hit["ok"]):
-				hit_received.emit(hit["point"], bool(hit["killed"]), bool(hit["headshot"]))
-		PhEvents.Kind.ARMED:
-			var armed := PhEvents.read_armed(reader)
-
-			if bool(armed["ok"]):
-				# Noted on the player here rather than by whoever listens, so every client
-				# draws the gun in a watched player's hand: see `PhPlayer.dealt`.
-				var dealt_to: PhPlayer = game.players.get(player_key(int(armed["player_id"]))) \
-					if game != null else null
-				if dealt_to != null:
-					dealt_to.note_dealt(armed["weapon_id"], game.round_number)
-				armed_received.emit(int(armed["player_id"]), armed["weapon_id"])
-		PhEvents.Kind.CHAT:
-			var wire := PhEvents.read_chat(reader)
-
-			if bool(wire["ok"]):
-				chat_received.emit(wire)
-		PhEvents.Kind.NOTICE:
-			var text := PhEvents.read_notice(reader)
-
-			if bool(text["ok"]):
-				notice_received.emit(str(text["text"]))
 		PhEvents.Kind.SPECTATE:
 			var view := PhEvents.read_spectate(reader)
 
@@ -966,23 +884,6 @@ func _on_event(message: GSNetMessage) -> void:
 					# What the HUD reads to say "press Q to hide again".
 					wearer.set_aside = GSPropDisguise.new() if bool(worn["revealed"]) else null
 				disguise_received.emit(int(worn["player_id"]), bool(worn["revealed"]))
-		PhEvents.Kind.TAUNT:
-			var heard := PhEvents.read_taunt(reader)
-
-			if bool(heard["ok"]):
-				taunt_received.emit(int(heard["player_id"]), heard["taunt_id"], bool(heard["forced"]))
-		PhEvents.Kind.DECOY:
-			var cost := PhEvents.read_decoy(reader)
-
-			if bool(cost["ok"]):
-				decoy_received.emit(float(cost["amount"]))
-		PhEvents.Kind.BROKEN:
-			var broke := PhEvents.read_broken(reader)
-
-			if bool(broke["ok"]):
-				game.apply_broken(int(broke["index"]), broke["direction"], bool(broke["quiet"]))
-
-
 ## A round began or ended: the number, the clocks and (on a start) every broken piece.
 func _apply_round(reader: GSNetReader) -> void:
 	var round_info := PhEvents.read_round(reader)
