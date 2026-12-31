@@ -4,8 +4,6 @@ extends GSNetBehaviour
 ## The server's physics, never predicted: Godot's rigid-body solver differs between machines, so the client's toy is frozen and posed from these ([method GSPropBody.show_state]).
 ## Paired by index, so the TOYS event carries only net ids in toy order. A use count rather than an event (eight bits, wraps): a client plays the sound when it moves, so a joiner or lost packet costs only a late sound.
 
-const PhSeatWire := preload("ph_seat_wire.gd")
-
 var toy: GSPropBody = null
 
 var net_position: Vector3 = Vector3.ZERO
@@ -14,7 +12,11 @@ var net_on: bool = false
 var net_count: int = 0
 
 
+var _body_mirror := GSSimBodyMirror.new()
+
+
 func _register_net_vars() -> void:
+	_body_mirror.bind(self, "ph_toy_net.gd", "toy")
 	replicate(&"net_position", GSNetVar.Type.VECTOR3_POSITION).interpolated()
 	# Nine bits an element, under a degree: nobody lines a ball up to a degree.
 	replicate(&"net_rotation", GSNetVar.Type.QUATERNION).bits(9).interpolated()
@@ -22,27 +24,6 @@ func _register_net_vars() -> void:
 	replicate(&"net_count", GSNetVar.Type.UINT).bits(8)
 
 
-## The toy's state into the replicated fields, once on registration; every tick after that is the bridge's one call.
-func pull() -> void:
-	PhSeatWire.on_body_registered(self)
-
-
-func _net_state_applied(_tick: int) -> void:
-	_seen = true
-	_draw()
-
-
-## Every frame between snapshots, or a ball steps at the snapshot rate.
-func _net_interpolated(_tick: int) -> void:
-	_draw()
-
-
 ## Whether a state has arrived: before one the fields are zero, and a toy posed from them would
 ## jump to the world's origin.
 var _seen: bool = false
-
-
-func _draw() -> void:
-	if not _seen or toy == null or not is_instance_valid(toy) or (identity != null and identity.is_authoritative):
-		return
-	toy.show_state(net_position, net_rotation, net_on, net_count)
