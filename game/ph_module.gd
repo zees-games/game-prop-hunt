@@ -16,9 +16,6 @@ const ZEE_GROUPS := "res://addons/zee_weapons/zee_weapon_groups.gd"
 # No `const CHANNEL`: [GSGameModule] declares one and a subclass cannot redeclare it, and a second
 # channel would split one module's records across two places an operator must turn up separately.
 
-## Seconds between checks of how many people are in the round.
-const ROSTER_INTERVAL := 2.0
-
 ## Where the services keep punishments; empty is [GSGameServices]'s default, the real store.
 ## Static because gs-server constructs the module from a path, so no instance exists to set a field on;
 ## `examples/dedicated.tscn` points it elsewhere so a run does not append to the real store.
@@ -512,22 +509,6 @@ func _game_unload() -> void:
 func _game_hibernation(hibernating: bool) -> void:
 	if not hibernating and vote != null:
 		vote.note_woke()
-
-
-## The vote clock, roster timer and pings, in gs-sim.
-var _round: Object = ClassDB.instantiate(&"GSSimRoundModule")
-
-
-## Keeps enough people in the round for there to be one.
-## A hunter and a prop, or nothing: a round ends when a side has nobody alive, and an empty side satisfies that
-## on the first tick, so one person would see rounds start and end forever with no error.
-func _game_tick(_tick: int, delta: float) -> void:
-	_round.game_tick(self, delta, ROSTER_INTERVAL)
-
-
-## Each session's ping onto its player, for the Tab board. gs-server already keeps it.
-func _note_pings() -> void:
-	_round.note_pings(self)
 
 
 func _keep_the_round_full() -> void:
