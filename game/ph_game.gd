@@ -351,8 +351,7 @@ func _build_combat() -> void:
 	projectiles.setup(combat, config.gravity)
 	projectiles.catalogue = weapon_catalogue()
 	projectiles.blasted.connect(_on_blast)
-	projectiles.detonated.connect(func(at: Vector3, spawn: GSWeaponSpawn) -> void:
-		blast_drawn.emit(at, spawn.id if spawn != null else &""))
+	projectiles.detonated.connect(blast_draw)
 
 
 func _build_match() -> void:
@@ -1249,22 +1248,6 @@ func _break_furniture(shot: GSShot) -> void:
 		_turn.break_furniture(self, shot)
 
 
-## Takes [param amount] off [param player] as the furniture's answer (a decoy), and tells them.
-func _charge(player: PhPlayer, amount: float) -> void:
-	var cost := GSDamage.make(0, player.entity_id, amount, null)
-	cost.point = player.controller.state.position
-	cost.direction = player.aim_direction()
-	cost.tick = _tick
-	cost.weapon_id = &"decoy"
-	cost.context = {"why": DIED_DECOY}
-	var _applied := combat.apply_damage(cost)
-
-	if progress != null:
-		progress.on_decoy(player.player_id)
-
-	decoy_hit.emit(player.player_id, amount)
-
-
 ## A shot broke prop [param index]. Server side.
 func _on_furniture_broke(index: int, direction: Vector3) -> void:
 	prop_broken.emit(index, direction)
@@ -1326,54 +1309,6 @@ func _watch_world() -> void:
 ## How fast a blast throws a toy at its centre (nothing at its edge), whatever the toy weighs:
 ## game-fatal-contact's number, so a ball goes as far from a frag in both games.
 const BLAST_TOY_SPEED := 12.0
-
-
-## A hunter's grenade went off and gs-combat resolved it ([param shot]'s damages are who it
-## hurt). Server side and solo: the hit marker for a prop it found, the toys it throws, and what
-## it costs when it found nobody (docs/design.md, "Grenades").
-func _on_blast(at: Vector3, spawn: GSWeaponSpawn, shot: GSShot) -> void:
-	if not authoritative or spawn == null:
-		return
-
-	var thrower: PhPlayer = players.get(entities.key_for_id(spawn.owner_entity)) if spawn.owner_entity != 0 else null
-
-	if map != null and map.toys != null:
-		var _thrown := map.toys.blast(at, maxf(spawn.splash_radius, 2.0), BLAST_TOY_SPEED)
-
-	if thrower == null or not is_instance_valid(thrower):
-		return
-
-	_note_hits(thrower, shot)
-
-	var cost := blast_cost(at, spawn.splash_radius, spawn.splash_damage, shot)
-
-	if cost > 0.0 and thrower.is_alive():
-		_charge(thrower, cost)
-
-
-## What a blast at [param at] costs its thrower: nothing when it hurt a prop or when no furniture was within [param radius] in clear sight,
-## otherwise one decoy at the blast's full [param damage] (`decoy_penalty`, at least `decoy_penalty_min`).
-## One however many pieces it reached: a blast is one guess about one place, and a charge per piece would make a classroom of chairs a death sentence.
-func blast_cost(at: Vector3, radius: float, damage: float, shot: GSShot) -> float:
-	if config.decoy_penalty <= 0.0 or map == null:
-		return 0.0
-
-	if shot != null:
-		for hurt: GSDamage in shot.damages:
-			if hurt != null and not hurt.refused and hurt.health_lost > 0.0 \
-					and team_of(entities.key_for_id(hurt.victim)) == PROPS:
-				return 0.0
-
-	var lifted := at + Vector3(0.0, 0.05, 0.0)
-	for index in map.props_near(at, radius):
-		var nearest := map.nearest_on_prop(index, at)
-		# Up to the piece's own skin: the ray stops short so it does not end inside the wall the
-		# piece stands against.
-		var short := nearest + (lifted - nearest).normalized() * 0.05 if lifted.distance_to(nearest) > 0.06 else lifted
-		if _clear_between(lifted, short):
-			return maxf(damage * config.decoy_penalty, config.decoy_penalty_min)
-
-	return 0.0
 
 
 func delta_for_tick() -> float:
