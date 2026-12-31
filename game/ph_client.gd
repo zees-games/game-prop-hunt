@@ -62,7 +62,6 @@ var _rig_height: float = 0.0
 ## the zoom always scales the player's own setting and never compounds frame to frame.
 var base_fov: float = 90.0
 var _slot: int = 0
-var _wheel: GSWeaponWheel
 
 ## The last whole second of the hide a beep was played for.
 var _beeped: int = -1
@@ -1264,20 +1263,6 @@ func _drive_free_camera() -> void:
 		move, shift, alt and not shift, get_process_delta_time())
 
 
-## Mouse motion while roaming, as radians for [method GSSpectatorFreeCam.look]: positive x
-## turns left (mouse right is negative), positive y looks up (mouse down is negative).
-func _roam_mouse(motion: InputEventMouseMotion) -> void:
-	var sampler := _sampler if _sampler != null else player.sampler
-	var degrees := 0.12
-	var invert := 1.0
-
-	if sampler != null and sampler.tunables != null:
-		degrees = sampler.tunables.mouse_sensitivity
-		invert = -1.0 if sampler.tunables.invert_look_y else 1.0
-
-	_roam_look += Vector2(-motion.relative.x, -motion.relative.y * invert) * deg_to_rad(degrees)
-
-
 func is_roaming() -> bool:
 	return is_spectating() and game.spectate.is_roaming(player.player_id)
 
@@ -1358,162 +1343,6 @@ static func present_frame(
 	return native.frame(
 		p_game.players.values(), p_game.sides, own, watched, networked, first_person, delta, period, _figures
 	)
-
-
-func _unhandled_input(event: InputEvent) -> void:
-	if _covered():
-		return
-
-	# Tab, M and a click taking the pointer back are the platform's (GSGameClient).
-	if event.is_action_pressed("ui_cancel"):
-		# The button's release goes to the menu, so the aim is let go here or it sticks up.
-		_aiming = false
-		if settings != null:
-			settings.open()
-		return
-
-	if event is InputEventKey and (event as InputEventKey).pressed and not event.is_echo():
-		if _key_pressed(event):
-			get_viewport().set_input_as_handled()
-			return
-
-	if event.is_action_released(PhBindings.RELOAD):
-		_reloading = false
-	if event.is_action_released(PhBindings.AIM):
-		_aiming = false
-	if event.is_action_released(PhBindings.BASH):
-		_alt = false
-
-	if _wheel_pressed(event):
-		get_viewport().set_input_as_handled()
-		return
-
-	# A free camera turns on the mouse, and the sampler must not turn the body with it.
-	if event is InputEventMouseMotion and is_roaming():
-		if _pointer_ours():
-			_roam_mouse(event as InputEventMouseMotion)
-		return
-
-	# gs-mobile's overlay forwards every touch itself; Godot's mouse from a touch would turn and fire twice.
-	if event is InputEventScreenTouch or event is InputEventScreenDrag or (touch != null and touch.takes(event)):
-		return
-
-	if event is InputEventMouseButton:
-		var button := event as InputEventMouseButton
-
-		if is_spectating():
-			_firing = false
-			_alt = false
-
-			if button.pressed and button.button_index == MOUSE_BUTTON_LEFT:
-				spectate_step(1)
-			elif button.pressed and button.button_index == MOUSE_BUTTON_RIGHT:
-				spectate_step(-1)
-			return
-
-		if button.button_index == MOUSE_BUTTON_LEFT:
-			_firing = button.pressed and is_hunter()
-		elif button.is_action(PhBindings.AIM):
-			_aiming = button.pressed and is_hunter()
-		elif button.is_action(PhBindings.BASH):
-			_alt = button.pressed and is_hunter()
-
-	if player == null:
-		return
-
-	# Every event, not only motion: the sampler latches a press that a wheel tick sends with its
-	# release in the same frame, and reads its own actions off the events it is shown.
-	if _pointer_ours():
-		if _offline and player.sampler != null:
-			player.sampler.handle_event(event)
-		elif _sampler != null:
-			_sampler.handle_event(event)
-
-
-## The wheel (or whatever the Controls page moved it to) walks a hunter's carried slots. Props
-## carry nothing and have no item switching, so for them it does nothing.
-func _wheel_pressed(event: InputEvent) -> bool:
-	if _wheel == null:
-		_wheel = GSWeaponWheel.new()
-		_wheel.ring_provider = func() -> Array:
-			return weapons.arsenal.slots() if weapons != null and weapons.arsenal != null else []
-		_wheel.current_provider = func() -> Variant:
-			return _slot if _slot != 0 else weapons.arsenal.current_slot()
-		_wheel.blocked = func() -> bool:
-			return not _pointer_ours() or player == null or not player.is_alive() or is_spectating() or not is_hunter()
-		_wheel.chosen.connect(func(slot: Variant) -> void: _slot = int(slot))
-	return _wheel.handle_event(event)
-
-
-## The game's own keys, from the bindings. True when one was used.
-func _key_pressed(event: InputEvent) -> bool:
-	if event.is_action_pressed(PhBindings.ROAM):
-		toggle_roam()
-		return true
-
-	if event.is_action_pressed(PhBindings.VIEW):
-		if is_spectating():
-			spectate_step(0)
-		else:
-			toggle_view()
-		return true
-
-	if player == null or not player.is_alive() or is_spectating():
-		return false
-
-	if event.is_action_pressed(PhBindings.FLASHLIGHT):
-		if flash != null:
-			var _asked := flash.toggle()
-		return true
-
-	if is_hunter():
-		if event.is_action_pressed(PhBindings.DROP_WEAPON):
-			ask_drop_weapon()
-			return true
-
-		if event.is_action_pressed(PhBindings.RELOAD):
-			_reloading = true
-			return true
-
-		if event.is_action_pressed(PhBindings.AIM):
-			_aiming = true
-			return true
-
-		if event.is_action_pressed(PhBindings.BASH):
-			_alt = true
-			return true
-
-		for i in range(PhBindings.SLOTS.size()):
-			if event.is_action_pressed(PhBindings.SLOTS[i]):
-				_slot = i + 1
-				return true
-
-		return false
-
-	if event.is_action_pressed(PhBindings.DISGUISE):
-		ask_disguise()
-	elif event.is_action_pressed(PhBindings.REVEAL):
-		ask_reveal()
-	elif event.is_action_pressed(PhBindings.LOCK):
-		ask_turn(PhGame.Turn.LOCK)
-	elif event.is_action_pressed(PhBindings.TAUNT):
-		ask_taunt()
-	elif event.is_action_pressed(PhBindings.TAUNT_MENU):
-		open_taunts()
-	elif event.is_action_pressed(PhBindings.TILT_FORWARD):
-		ask_turn(PhGame.Turn.TILT_FORWARD)
-	elif event.is_action_pressed(PhBindings.TILT_BACK):
-		ask_turn(PhGame.Turn.TILT_BACK)
-	elif event.is_action_pressed(PhBindings.TILT_LEFT):
-		ask_turn(PhGame.Turn.TILT_LEFT)
-	elif event.is_action_pressed(PhBindings.TILT_RIGHT):
-		ask_turn(PhGame.Turn.TILT_RIGHT)
-	elif event.is_action_pressed(PhBindings.STRAIGHTEN):
-		ask_turn(PhGame.Turn.STRAIGHTEN)
-	else:
-		return false
-
-	return true
 
 
 ## The sound manager the flashlight clicks play through, or null before audio is up.
