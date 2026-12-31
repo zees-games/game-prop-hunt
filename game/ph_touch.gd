@@ -82,7 +82,7 @@ func build(sampler: GSFpsSampler, rules: GSMobileRules = null) -> void:
 		controls.rules = rules
 	if owner_client != null:
 		controls.ignore_fn = func(at: Vector2) -> bool: return bool(owner_client.call(&"touch_ignores", at))
-		controls.live_fn = func() -> bool: return bool(owner_client.call(&"touch_live"))
+		controls.live_fn = Callable(owner_client, &"touch_live")
 	controls.button_pressed.connect(func(id: StringName) -> void: pressed.emit(id))
 	controls.button_released.connect(func(id: StringName) -> void: released.emit(id))
 	controls.setup(sampler, rows(_hunter, _loadout))

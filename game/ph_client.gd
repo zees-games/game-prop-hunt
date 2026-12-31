@@ -697,11 +697,6 @@ func touch_ignores(at: Vector2) -> bool:
 	return PhTouch.over_menu_button(settings, at)
 
 
-## Whether auto-fire and aim assist may act: a living hunter who is not watching somebody.
-func touch_live() -> bool:
-	return player != null and player.is_alive() and is_hunter() and not is_spectating() and not _covered()
-
-
 ## A button press does what its key does: the same asks, the same held states.
 func _on_touch_button(id: StringName, down: bool) -> void:
 	match id:
