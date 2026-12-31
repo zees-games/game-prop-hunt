@@ -1188,20 +1188,6 @@ func map_id_str() -> String:
 	return String(map_doc.get("id", ""))
 
 
-## Every prop standing still too long, made to taunt; and the meter on the way there.
-## [param id] stood still too long: they taunt.
-func _on_taunt_due(id: StringName, now: float) -> void:
-	var player: PhPlayer = players[id]
-	var played := taunts.taunt(id, now, &"", true, _tick + int(player.entity_id % 997))
-	if played.is_empty():
-		return
-	player.points += int(played["points"])
-	player.taunting_id = StringName(played["id"])
-	if progress != null:
-		progress.on_taunted(id, true)
-	taunted.emit(id, player.taunting_id, true)
-
-
 ## The points a prop earns while showing their own face.
 ## A ray from [param player]'s eyes along their aim: the prop it reaches within [param reach],
 ## or -1. Walls stop it.
@@ -1407,13 +1393,6 @@ func set_tick_rate(rate: int) -> bool:
 		match_node.config.tick_rate = rate
 
 	return true
-
-
-## What the stand-ins press this tick: [code]ph_bots.gd[/code] (hide as what belongs where you
-## stand, search the rooms, test what looks wrong).
-## A taunt is a shout every stand-in hunter in earshot hears.
-func _on_taunted_for_bots(id: StringName, _taunt_id: StringName, _forced: bool) -> void:
-	bots.on_taunted(id)
 
 
 ## The game clock in seconds, for the bots' aim.
