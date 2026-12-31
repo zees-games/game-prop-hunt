@@ -1,4 +1,4 @@
-extends RefCounted
+extends GSSimPhProjectiles
 
 ## A hunter's grenades in flight, and what happens where they go off; copied from game-fatal-contact's `FcProjectiles` because gs-weapon spawns nothing.
 ## Everything is a pure function of the tick, so the wire carries one LAUNCH per grenade; a client's copies resolve no damage and only draw the burst.
@@ -119,19 +119,6 @@ func clear() -> void:
 
 ## Advances every projectile one tick (GSSimPropFlight flies them all) and detonates the ones that are due, newest first, so removing one moves no other.
 ## A spawn with no fuse goes off on contact; one with a fuse goes off when it runs out, wherever it has got to.
-func tick(delta: float) -> void:
-	if _live.is_empty() or _flight == null:
-		return
-
-	for i: int in _flight.fly(_live, _combat, _gravity, delta):
-		# What an earlier one set off may have cleared the round.
-		if i >= _live.size():
-			continue
-		var f: Flying = _live[i]
-		_live.remove_at(i)
-		_detonate(f, f.position)
-
-
 ## Turns an arrival into an ordinary [GSShot] with a splash and lets gs-combat do the rest.
 ## The impact is set by hand and `max_range` is 0 so nothing re-traces it; no believed origin is pinned, so the blast is not moved back to the thrower.
 func _detonate(f: Flying, at: Vector3) -> void:

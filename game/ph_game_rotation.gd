@@ -1,4 +1,4 @@
-extends Node3D
+extends GSSimPhGame
 
 ## The map-rotation layer of [PhGame]: maps.yml, the in-rotation marks and the command names.
 

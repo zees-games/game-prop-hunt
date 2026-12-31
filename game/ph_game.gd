@@ -1046,17 +1046,6 @@ func queue_reveal(id: StringName) -> void:
 var _pending_hide: Array[Dictionary] = []
 
 
-func _run_pending_hide() -> void:
-	var work := _pending_hide
-	_pending_hide = []
-
-	for entry in work:
-		if bool(entry["reveal"]):
-			var _shown := reveal(entry["id"])
-		else:
-			var _became := request_disguise(entry["id"])
-
-
 ## A prop asks to become what they are looking at. Server side, inside the tick: from outside it, use [method queue_disguise].
 ## The server looks, not the client: a ray from the server's copy of their eyes through the server's map,
 ## because a client that named a prop could name one across the map.
@@ -1356,16 +1345,6 @@ func taunt(id: StringName, taunt_id: StringName = &"") -> bool:
 
 
 ## Every prop standing still too long, made to taunt; and the meter on the way there.
-func _advance_taunts() -> void:
-	var all := _all
-	if taunts == null or phase != Phase.SEEK or all == null:
-		return
-	var now := _now()
-	var due: Array[Variant] = all.taunts(players, sides, PROPS, taunts, now, config.show_taunt_meter)
-	for id: StringName in due:
-		_on_taunt_due(id, now)
-
-
 ## [param id] stood still too long: they taunt.
 func _on_taunt_due(id: StringName, now: float) -> void:
 	var player: PhPlayer = players[id]
@@ -1380,24 +1359,6 @@ func _on_taunt_due(id: StringName, now: float) -> void:
 
 
 ## The points a prop earns while showing their own face.
-func _advance_reveals(delta: float) -> void:
-	var all := _all
-	if all != null:
-		var pay := Vector2(rules.reveal_paid_seconds, rules.reveal_points_per_second)
-		all.reveals(players, sides, PROPS, _now(), delta, pay)
-
-
-## The last props given away: everybody still hidden is marked once few enough are left or
-## little enough time is. A client knows the count, not everybody it counts.
-# native-twin: GSSimPropTick.give_away
-func _advance_beacons() -> void:
-	if _all != null:
-		_all.give_away(
-			players, sides, PROPS, phase == Phase.SEEK, round_limit() - seek_elapsed,
-			config.beacon_seconds_left, config.beacon_props_left, -1 if authoritative else remote_props
-		)
-
-
 ## A ray from [param player]'s eyes along their aim: the prop it reaches within [param reach],
 ## or -1. Walls stop it.
 func _look(player: PhPlayer, reach: float) -> int:
@@ -1429,17 +1390,6 @@ func _disarm(player: PhPlayer) -> void:
 ## The hunters' guns, while they seek. A blindfolded hunter fires nothing. A shot that stops on a real prop costs its
 ## hunter ([method _charge]) and may break the piece ([method _on_furniture_broke]); a grenade goes to [member projectiles].
 # native-twin: GSSimArmedTurn.run_seek
-func _advance_weapons() -> void:
-	if combat == null or phase != Phase.SEEK or _all == null:
-		return
-
-	weapon_layer.tick()
-
-	if _turn != null and physics != null:
-		_turn.run_seek(self, _all.triggers(players), map.toys if authoritative and map != null else null,
-				physics.layer_mask(&"world") | physics.layer_mask(&"prop"), _own_command)
-
-
 ## What a shot does to the toys. A subclass may answer its own, here and in the hooks below: gs-sim calls one only when a
 ## class overrides it, and does the work itself otherwise.
 # native-twin: GSSimArmedTurn.toys
@@ -1516,32 +1466,6 @@ func _on_prop_broken_debris(index: int, direction: Vector3) -> void:
 		physics.layer_mask(&"world") if physics != null else 1, _round_seed + index)
 
 
-func _physics_process(delta: float) -> void:
-	if not authoritative or match_node == null or external_tick:
-		return
-
-	simulate(delta)
-
-
-## One tick, counted by this world. What an offline client and the suite use.
-func simulate(delta: float) -> void:
-	_tick += 1
-	_open_rosters()
-	_step(delta)
-	_close_rosters()
-
-
-## One tick, numbered by the netcode. What the bridge uses.
-func tick_once(tick: int) -> void:
-	if match_node == null:
-		return
-
-	_tick = tick
-	_open_rosters()
-	_step(delta_for_tick())
-	_close_rosters()
-
-
 func current_tick() -> int:
 	return _tick
 
@@ -1549,38 +1473,6 @@ func current_tick() -> int:
 ## Simulated seconds, from the tick. What every timer in the game counts.
 func _now() -> float:
 	return float(_tick) / float(maxi(tick_rate, 1))
-
-
-func _step(delta: float) -> void:
-	if _clock != null:
-		_clock.prop_hunt(self, delta)
-	_run_pending_hide()
-	_drive_bots()
-
-	_rows.tick(players, _tick, delta)
-	_advance_weapons()
-
-	if authoritative:
-		if projectiles != null:
-			projectiles.tick(delta)
-		_advance_toys(delta)
-
-	_watch_world()
-	_advance_reveals(delta)
-	_advance_taunts()
-	_advance_beacons()
-	_advance_flashlights()
-
-	if combat != null:
-		combat.tick(_tick, delta)
-
-	if spectate != null:
-		spectate.advance(_tick)
-
-	if not sides_are_playable() and phase == Phase.IDLE:
-		return
-
-	match_node.tick(_tick)
 
 
 ## Somebody below the map is out. A height test, not a trigger volume: something falling fast
@@ -1686,10 +1578,6 @@ func apply_disguise_wire(id: StringName, wire: Dictionary) -> void:
 
 ## What the stand-ins press this tick: [code]ph_bots.gd[/code] (hide as what belongs where you
 ## stand, search the rooms, test what looks wrong).
-func _drive_bots() -> void:
-	bots.drive()
-
-
 ## A taunt is a shout every stand-in hunter in earshot hears.
 func _on_taunted_for_bots(id: StringName, _taunt_id: StringName, _forced: bool) -> void:
 	bots.on_taunted(id)

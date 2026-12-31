@@ -309,17 +309,6 @@ func weapon_command_for(player: PhPlayer) -> GSWeaponCommand:
 	return player.weapon_command
 
 
-## Everybody against the map's toys, after they moved: a walk into a barrel or a ball
-## sends it on; then the box's own tick (the awake cap, the lost sent home). Server side.
-func _advance_toys(delta: float) -> void:
-	if map == null or map.toys == null or map.toys.count() == 0:
-		return
-	var all := _all
-	if all != null:
-		all.toys(players, map.toys)
-	map.toys.advance(delta)
-
-
 ## The options the player changed in the start menu (a set of cvar names): a map's own value gives way to these.
 # hot-script: read when a session opens, never per tick
 static func asked_changes() -> Dictionary[String, bool]:
