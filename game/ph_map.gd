@@ -81,42 +81,6 @@ func _on_clear() -> void:
 	toys = null
 
 
-func nearest_on_prop(index: int, point: Vector3) -> Vector3:
-	var prop: Dictionary = props[index]
-	var size: Vector3 = prop["size"]
-	var frame: Transform3D = prop["transform"]
-	var local: Vector3 = frame.affine_inverse() * point
-	var half := size * 0.5
-	local = Vector3(clampf(local.x, -half.x, half.x), clampf(local.y, 0.0, size.y), clampf(local.z, -half.z, half.z))
-	return frame * local
-
-
-## Whether [method nearest_on_prop] is this file's, so gs-sim's [code]GSSimPropBoxes.near[/code] may stand for it.
-func _near_is_stock() -> bool:
-	return not GSNativeHooks.overridden(self, load(PhPaths.rebase("res://game/ph_map.gd")) as Script, ["nearest_on_prop"], "prop hunt props near")  # perf-lint: allow alloc a blast, not a tick
-
-
-## Every unbroken prop whose box comes within [param radius] of [param point], nearest first.
-func props_near(point: Vector3, radius: float) -> Array[int]:
-	var found: Array[int] = []
-	var table := prop_table() if _near_is_stock() else null
-	if table != null:
-		for index: int in (table.call(&"near", point, radius) as PackedInt32Array):  # perf-lint: allow dynamic_call one native ask a blast
-			if _prop_live(index):
-				found.append(index)
-		return found
-	var distances := {}
-	for index in range(props.size()):
-		if bool(props[index]["broken"]):
-			continue
-		var d := nearest_on_prop(index, point).distance_to(point)
-		if d <= radius:
-			found.append(index)
-			distances[index] = d
-	found.sort_custom(func(a: int, b: int) -> bool: return float(distances[a]) < float(distances[b]))
-	return found
-
-
 ## Breaks prop [param index]: nothing collides with it or draws it until [method restore_all].
 ## False when it was already broken or there is no such prop. Whether it MAY break is the
 ## game's (the catalogue's `breaks`).
@@ -150,17 +114,6 @@ func broken_indices() -> PackedInt32Array:
 	for index in range(props.size()):
 		if bool(props[index]["broken"]):
 			out.append(index)
-	return out
-
-
-## The meshes prop [param index] is drawn with, each `[Mesh, Transform3D]` in the world: what
-## its debris is made of. Empty on a server.
-func drawn_parts(index: int) -> Array:
-	var out: Array = []
-	var drawn: Variant = _drawn_at.get(index)
-	if drawn is Array:
-		for entry: Array in drawn:
-			out.append([(entry[0] as MultiMesh).mesh, entry[2]])
 	return out
 
 

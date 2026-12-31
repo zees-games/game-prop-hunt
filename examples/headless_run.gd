@@ -572,7 +572,7 @@ func _test_shots() -> void:
 
 ## The aim button, as the game reads it: `PhPlayer.aiming` (the client sets it offline, the wire sets it online) reaches the rig as BUTTON_AIM,
 ## slows the motor to the rules' pace and closes the spread. Armed: with `PhGame.weapon_command_for` not setting BUTTON_AIM, the first,
-## second and fourth checks fail; with `PhPlayer.step_controller` calling the motor unscaled, the first.
+## second and fourth checks fail; with gs-sim's player tick (`GSSimPhPlayer`) running the motor unscaled, the first.
 func _test_the_aim_button() -> void:
 	_section("the aim button slows a hunter's pace and closes the spread")
 	var game := await _seek_round()
@@ -906,6 +906,13 @@ func _test_the_beacon() -> void:
 	_finished()
 
 
+func _told(interest: PhInterest, observer: GSNetIdentity, entity: GSNetIdentity) -> bool:
+	var all: Array[GSNetIdentity] = [entity]
+	var out: Array[GSNetIdentity] = []
+	interest._evaluate_into(out, observer, all, {})
+	return out.has(entity)
+
+
 func _test_interest() -> void:
 	_section("a hunter is told nothing about the props while they hide")
 	var game := PhGame.new()
@@ -921,14 +928,16 @@ func _test_interest() -> void:
 	game.sides[&"u2"] = PhGame.PROPS
 	var watcher := GSNetIdentity.new()
 	var seen := GSNetIdentity.new()
+	watcher.owner_peer_id = 1
+	seen.owner_peer_id = 2
 	hunter.add_child(watcher)
 	prop.add_child(seen)
 
 	game.phase = PhGame.Phase.HIDE
-	_check(not interest._is_relevant(watcher, seen, {}), "a prop is not in a hunter's snapshot while the props hide")
-	_check(interest._is_relevant(seen, watcher, {}), "a hunter is in a prop's")
+	_check(not _told(interest, watcher, seen), "a prop is not in a hunter's snapshot while the props hide")
+	_check(_told(interest, seen, watcher), "a hunter is in a prop's")
 	game.phase = PhGame.Phase.SEEK
-	_check(interest._is_relevant(watcher, seen, {}), "and once the hunters are let go, everybody is in everybody's")
+	_check(_told(interest, watcher, seen), "and once the hunters are let go, everybody is in everybody's")
 
 	hunter.free()
 	prop.free()

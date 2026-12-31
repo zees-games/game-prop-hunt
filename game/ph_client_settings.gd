@@ -213,6 +213,11 @@ func _build_settings() -> void:
 	if break_fx != null:
 		break_fx.follow(settings.settings)
 
+	_name_roam_key()
+	settings.settings.changed.connect(func(_name: StringName, _value: Variant, _why: StringName) -> void:
+		_name_roam_key())
+	settings.settings.reloaded.connect(_name_roam_key)
+
 	if audio != null:
 		settings.bind_audio(audio.manager)
 		if audio.ambient != null:
@@ -228,6 +233,23 @@ func _build_settings() -> void:
 		board = platform.board as GSMenuScoreboard
 		_dress_board()
 		_use_loadout_menu()
+
+
+## The key an action is on, as the player has it bound.
+func _key(action: StringName) -> String:
+	if settings != null and settings.bindings != null:
+		var text := settings.bindings.key_for(action)
+		if text != "":
+			return text
+
+	var row := PhBindings.make().row_for_action(action)
+	return str(row.get("default", action))
+
+
+## The free camera key's bound text, for the spectator line. Set when it can change: on adopting a player and on a setting.
+func _name_roam_key() -> void:
+	if game != null and game.spectate != null:
+		game.spectate.roam_key = _key(PhBindings.ROAM)
 
 
 func _suspend_input(suspended: bool) -> void:

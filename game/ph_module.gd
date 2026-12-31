@@ -24,8 +24,8 @@ static var punishments_file: String = ""
 ## The `ph_bots` cvar, held so the tick does not look it up sixty times a second.
 var _bots: GSConVar = null
 
-## How many stand-ins, from how many people: gs-server's one rule for every game. See
-## [method _keep_the_round_full].
+## How many stand-ins, from how many people: gs-server's one rule for every game. Read by
+## gs-sim's `GSSimRoundModule.stand_ins`.
 var _quota: GSBotQuota = null
 
 var _since_roster_check: float = 0.0
@@ -511,57 +511,10 @@ func _game_hibernation(hibernating: bool) -> void:
 		vote.note_woke()
 
 
-func _keep_the_round_full() -> void:
-	var world := game as PhGame
-
-	if world == null or bridge == null or _quota == null:
-		return
-
-	# People only: a stand-in is not one, nor is a bot added by hand (never in `_bot_ids`). A leaver
-	# leaves `players` the moment the bridge removes them, so nobody half-disconnected is counted.
-	var humans := 0
-
-	for id: StringName in world.players:
-		if not (world.players[id] as PhPlayer).is_bot:
-			humans += 1
-
-	# Forget any that have gone for some other reason — a round reset, an admin — so the
-	# count below is of stand-ins that actually exist.
-	for index in range(_bot_ids.size() - 1, -1, -1):
-		if not world.players.has(_bot_ids[index]):
-			_bot_ids.remove_at(index)
-
-	# `ph_bots 0` takes the stand-ins out as well as not adding more: a switch that left the
-	# ones already in until a map change would be an operator with no way to empty a server.
-	var wanted := 0
-
-	if _bots == null or _bots.get_bool():
-		var slots: int = server.config.max_players if server != null and server.config != null else -1
-		wanted = _quota.wanted(humans, slots)
-
-	for _i in range(maxi(wanted - _bot_ids.size(), 0)):
-		var bot: PhPlayer = bridge.call("add_bot", _bot_name(world))
-
-		if bot == null:
-			break
-
-		_bot_ids.append(bot.player_id)
-
-	# Newest first, so the stand-in a person replaces is the one that arrived last and the
-	# ones that have been playing longest keep playing.
-	while _bot_ids.size() > wanted:
-		var leaving: StringName = _bot_ids.pop_back()
-		bridge.call("remove_player", PhNetBridge.session_of(leaving))
-
-
-## Names for the stand-ins, so a scoreboard of four of them is readable: this game's own
-## furniture names through gs-bot's [GSBotNames], never one already in [param world] (drawn
-## at random they could double up).
-static func _bot_name(world: PhGame) -> String:
-	var taken: Array = []
-	for id: StringName in world.players:
-		taken.append((world.players[id] as PhPlayer).display_name)
-	return GSBotNames.pick(taken, world.players.size(), PhGame.BOT_NAMES)
+## The names gs-sim's `GSSimRoundModule.stand_ins` gives the stand-ins, this game's own furniture first,
+## never one already in the world. A game's own `_bot_name(world)` or `_keep_the_round_full()` still runs instead.
+var _bot_pool: Array = PhGame.BOT_NAMES
+var _bot_fallback: Array = GSBotNames.POOL
 
 
 ## Joins the bridge's chat seam to the services layer's router.

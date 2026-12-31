@@ -213,10 +213,6 @@ func on_disguised(player_id: StringName) -> void:
 	record(player_id, DISGUISES)
 
 
-func on_taunted(player_id: StringName, forced: bool) -> void:
-	record(player_id, FORCED_TAUNTS if forced else TAUNTS)
-
-
 func on_decoy(player_id: StringName) -> void:
 	record(player_id, DECOYS_SHOT)
 

@@ -75,14 +75,9 @@ func _ready() -> void:
 	add_child(camera)
 
 
-func is_playing() -> bool:
-	return killcam != null and killcam.is_active()
-
-
 ## A moment worth replaying: [param subject] is whose eyes the replay is behind, [param what]
 ## the banner's words ("reached the end", "caught by a trap"), [param victim] the one a shot
 ## put down or "", [param weapon_id] what did it, for the banner's icon.
-func note_moment(subject: StringName, what: String, victim: String = "", weapon_id: StringName = &"") -> void:
 func note_moment(subject: StringName, what: String, victim: String = "", weapon_id: StringName = &"") -> void:
 	note_event(subject, what, victim, weapon_id)
 

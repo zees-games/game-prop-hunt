@@ -142,11 +142,6 @@ func _hold_for_maps() -> void:
 	game.world_rebuilt.connect(func() -> void: gate.release(&"map"))
 
 
-## True while the load gate covers the screen: no input, no prediction sampling.
-func _covered() -> bool:
-	return gate != null and not gate.is_open()
-
-
 func _exit_tree() -> void:
 	ZeeModelCache.set_asset_root("res://")
 
@@ -345,6 +340,8 @@ func _adopt(candidate: PhPlayer) -> void:  # hot-script: wiring once per adopted
 		if player.sampler != null:
 			settings.bind_look(player.sampler.tunables)
 
+	_name_roam_key()
+
 	if hud != null:
 		hud.bind(game, player)
 
@@ -427,10 +424,6 @@ func _on_phase(phase: int) -> void:
 			if game.effects != null:
 				var _flashed := game.effects.flash(&"go")
 			hud.shout("READY OR NOT" if hunter else "THE HUNTERS ARE COMING", 2.4)
-
-
-func is_hunter() -> bool:
-	return player != null and game != null and game.team_of(player.player_id) == PhGame.HUNTERS
 
 
 func _on_map(map_id: StringName) -> void:
@@ -745,17 +738,6 @@ func _build_hud() -> void:
 	add_child(hud)
 
 
-## The key an action is on, as the player has it bound.
-func _key(action: StringName) -> String:
-	if settings != null and settings.bindings != null:
-		var text := settings.bindings.key_for(action)
-		if text != "":
-			return text
-
-	var row := PhBindings.make().row_for_action(action)
-	return str(row.get("default", action))
-
-
 var _loadout_restored := false
 
 
@@ -892,11 +874,6 @@ func _build_break_rules() -> void:
 	_break_rules.lift = 4.0
 	_break_rules.collision_mask = game.physics.layer_mask(&"world") | game.physics.layer_mask(&"prop") \
 		if game.physics != null else 1
-
-
-## Whether the pointer is the game's: captured. A menu frees it and the platform takes it back.
-func _pointer_ours() -> bool:
-	return Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
 
 
 func ask_disguise() -> void:

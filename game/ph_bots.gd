@@ -6,15 +6,14 @@ extends "ph_bots_survey.gd"
 ## map and the game's rules decide (a place, a disguise, a taunt), a few times a round.
 ##
 ## A game's own script may still write [code]_hide(player, command)[/code], [code]_seek(player, command)[/code]
-## or [code]_los(from, to)[/code]: gs-sim calls them in place of its own.
+## or [code]_los(from, to)[/code] (true when nothing stands between), and [code]_on_flee_asked(player, threat, eye)[/code]
+## (a place, as a row of [member spots]): gs-sim calls them in place of its own.
 
 const PhPaths := preload("ph_paths.gd")
 
 ## Ticks between two reads of the settings.
 const TUNE_EVERY := 64
 
-var _minds: RefCounted = GSNativeHooks.make(&"GSSimPropMinds", "prop hunt's stand-ins stand still")
-var _sight: RefCounted = GSNativeHooks.make(&"GSSimSightRay", "prop hunt's stand-ins see nobody")
 var _streams: Dictionary[StringName, GSRandomStream] = {}
 var _searches: Dictionary[StringName, GSBotSearch] = {}
 
@@ -153,25 +152,6 @@ func _pick_spot(player: PhPlayer, near: float, kind: StringName, taken: PackedVe
 	if chosen.is_empty() and retries >= 3:
 		chosen = GSBotHiding.choose(pool, at, threats, taken, stream, knowledge)
 	return [chosen, retries + 1, 1.0]
-
-
-## Where a prop runs from [param threat]: a place out of its sight, else straight away from it.
-func _on_flee_asked(player: PhPlayer, threat: Vector3, eye: Vector3) -> Dictionary[Variant, Variant]:
-	var state := player.controller.state
-	var spot: Dictionary[Variant, Variant] = GSBotHiding.flee_spot(spots, state.position, threat, eye, _los, PackedVector3Array(), 25.0, 7.0, 0.5)
-	if not spot.is_empty():
-		return spot
-	var away := state.position - threat
-	away.y = 0.0
-	away = away.normalized() if away.length_squared() > 0.0001 else Vector3.FORWARD
-	var to := state.position + away * 8.0
-	return {
-		"at": nav.closest(to) if nav.is_ready() else to,
-		"prop": -1,
-		"kind": player.disguise.prop_id,
-		"yaw": state.yaw,
-		"kin": 1,
-	}
 
 
 func _on_shout_asked(player: PhPlayer) -> void:
