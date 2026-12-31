@@ -121,25 +121,7 @@ func props_near(point: Vector3, radius: float) -> Array[int]:
 ## False when it was already broken or there is no such prop. Whether it MAY break is the
 ## game's (the catalogue's `breaks`).
 func break_prop(index: int) -> bool:
-	if index < 0 or index >= props.size() or bool(props[index]["broken"]):
-		return false
-
-	props[index]["broken"] = true
-	props_version += 1
-
-	for shape: CollisionShape3D in props[index]["shapes"]:
-		shape.disabled = true
-
-	var drawn: Variant = _drawn_at.get(index)
-
-	if drawn is Node3D:
-		(drawn as Node3D).visible = false
-	elif drawn is Array:
-		for entry: Array in drawn:
-			var at: Transform3D = entry[2]
-			(entry[0] as MultiMesh).set_instance_transform(int(entry[1]), Transform3D(Basis().scaled(Vector3.ZERO), at.origin))
-
-	return true
+	return GSSimPhGame.break_piece(self, index)
 
 
 ## Every broken prop whole again: a new round.

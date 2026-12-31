@@ -1248,37 +1248,6 @@ func _break_furniture(shot: GSShot) -> void:
 		_turn.break_furniture(self, shot)
 
 
-## A shot broke prop [param index]. Server side.
-func _on_furniture_broke(index: int, direction: Vector3) -> void:
-	prop_broken.emit(index, direction)
-	GSLog.debug(CHANNEL, "furniture broke", {"prop": String(map.prop_id(index)), "index": index})
-
-
-## A client: the server broke prop [param index]. [param quiet] for one told on joining, which
-## broke before it came and throws no debris.
-func apply_broken(index: int, direction: Vector3, quiet: bool) -> void:
-	if map == null or not map.break_prop(index):
-		return
-
-	if not quiet:
-		prop_broken.emit(index, direction)
-
-
-## Throws a broken prop's pieces, where anything is drawn.
-func _on_prop_broken_debris(index: int, direction: Vector3) -> void:
-	if not draw_world or map == null or index < 0 or index >= map.props.size():
-		return
-
-	var prop: Dictionary = map.props[index]
-	var size: Vector3 = prop["size"]
-	var centre: Vector3 = (prop["transform"] as Transform3D) * Vector3(0.0, size.y * 0.5, 0.0)
-	var debris := PhDebris.new()
-	debris.name = "Debris_%d" % index
-	add_child(debris)
-	debris.burst(map.drawn_parts(index), centre, size, direction,
-		physics.layer_mask(&"world") if physics != null else 1, _round_seed + index)
-
-
 func current_tick() -> int:
 	return _tick
 
