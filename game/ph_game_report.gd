@@ -5,24 +5,6 @@ const PhPlayer := preload("ph_player.gd")
 ## What [PhGame] reports about itself and about a hit, kept out of the simulation file: the death a body gets, the hit confirmations, the describe text.
 
 
-## The fall a death gets: gs-player-char's reaction rule over the server's weights, seeded from
-## the player and the tick. A hunter's gun is a weapon def (a shotgun may launch); the
-## furniture's cost and a fall carry no direction, and push nothing.
-static func decide_death(
-	player: PhPlayer, damage: GSDamage, shooter: PhPlayer, rules: GSPlayerRagdollRules, tick: int
-) -> GSPlayerDeath:
-	var weapon: Object = null
-	if shooter != null and shooter.weapons != null and shooter.weapons.arsenal != null and damage.weapon_id != &"":
-		weapon = shooter.weapons.arsenal.catalogue.get_def(damage.weapon_id)
-	var direction := damage.direction
-	if direction.length_squared() < 0.0001 and shooter != null and shooter != player:
-		direction = (player.controller.state.position - shooter.controller.state.position) * Vector3(1, 0, 1)
-	return GSPlayerDeath.decide(
-		rules.reactions(), damage.is_headshot(), damage.amount, direction,
-		GSPlayerDeath.seed_of(player.entity_id, tick), weapon
-	)
-
-
 ## Whether nothing solid is between two points: the walls, and with [param furniture] the map's props as well.
 static func clear_between(world: World3D, physics: Object, from: Vector3, to: Vector3, furniture: bool) -> bool:
 	if world == null:

@@ -495,7 +495,7 @@ func add_player(
 		player.add_child(fall)
 		player.build_hitboxes(combat)
 
-	health.died.connect(func(damage: GSDamage) -> void: _on_player_died(player, damage))
+	health.died.connect(_ph_health_died.bind(player))
 
 	players[player_id] = player
 	_rows.reseat()
@@ -1313,46 +1313,6 @@ static func _walk_over_drops() -> GSWeaponDropRules:
 	var rules := GSWeaponDropRules.new()
 	rules.auto_pickup = true
 	return rules
-
-
-func _on_player_died(player: PhPlayer, damage: GSDamage) -> void:
-	var by := entities.key_for_id(damage.attacker)
-	var why: StringName = damage.context.get("why", DIED_SHOT)
-
-	if spectate != null and authoritative:
-		spectate.on_died(
-			player.player_id, by, why == DIED_FELL,
-			damage.point if damage.point != Vector3.ZERO else player.global_position,
-			map.kill_height() + 8.0, _tick
-		)
-
-	if authoritative and by != &"" and players.has(by) and team_of(by) == HUNTERS and team_of(player.player_id) == PROPS:
-		(players[by] as PhPlayer).points += config.find_points
-
-	if progress != null:
-		progress.on_died(player.player_id, by, why)
-		if by != &"" and players.has(by):
-			progress.report_kill(by, player.player_id)
-
-	player.marked = false
-
-	if match_node != null and GSEntity.is_kind(player.entity_id, GSEntity.KIND_PLAYER):
-		match_node.report_kill(String(by), String(player.player_id), why, _tick)
-
-	if authoritative and weapon_layer != null:
-		weapon_layer.drop_dead(player.player_id)
-
-	# How the body falls, picked once, here, and carried on DEATH to every client.
-	player.death = decide_death(player, damage)
-
-	player_died.emit(player.player_id, by, why, damage.weapon_id)
-	GSLog.debug(CHANNEL, "player died", {"id": String(player.player_id), "by": String(by), "why": String(why)})
-
-
-## The fall a death gets, decided once here; see [code]PhGameReport.decide_death[/code].
-func decide_death(player: PhPlayer, damage: GSDamage) -> GSPlayerDeath:
-	var shooter: PhPlayer = players.get(entities.key_for_id(damage.attacker)) if damage.attacker != 0 else null
-	return PhGameReport.decide_death(player, damage, shooter, ragdoll_rules, _tick)
 
 
 func seconds_left() -> float:

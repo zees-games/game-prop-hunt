@@ -224,18 +224,4 @@ func on_decoy(player_id: StringName) -> void:
 ## Somebody is out. [param by] is the hunter who found them, or empty; [param why] is the
 ## world's reason: `shot`, `decoy` (a hunter the furniture finished), `fell`.
 func on_died(player_id: StringName, by: StringName, why: StringName) -> void:
-	record(player_id, DEATHS)
-
-	if why == &"decoy":
-		record(player_id, DECOY_DEATHS)
-		return
-
-	if int(sides.get(player_id, 0)) == 1:
-		record(player_id, TIMES_FOUND)
-
-	if by == &"" or by == player_id or not players.has(by):
-		return
-
-	if int(sides.get(by, 0)) == 2 and int(sides.get(player_id, 0)) == 1:
-		record(by, PROPS_FOUND)
-		_round_found[by] = int(_round_found.get(by, 0)) + 1
+	GSSimPhGame.progress_died(self, player_id, by, why)
