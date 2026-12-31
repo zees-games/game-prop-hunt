@@ -307,7 +307,7 @@ func _wire_identity() -> void:
 ## Through the platform module's `player_for`, never the hub by a key made here: the hub keys by scoped
 ## profile key, so a `u<session>` lookup finds nobody and reads as "no avatar". Duck-typed; no platform is a configuration.
 func _avatar_for(session_id: int) -> GSAvatar:
-	var session := server.session_by_userid(session_id) if server != null else null
+	var session: GSClientSession = server.session_by_userid(session_id) if server != null else null
 	var platform: Object = server.modules.get_module("platform") \
 		if server != null and server.modules != null else null
 
@@ -325,7 +325,7 @@ func _avatar_for(session_id: int) -> GSAvatar:
 
 func _on_profile(event: GSEvent) -> void:
 	var session_id := event.get_int("userid")
-	var session := server.session_by_userid(session_id) if server != null else null
+	var session: GSClientSession = server.session_by_userid(session_id) if server != null else null
 	var link := bridge as PhNetBridge
 
 	if session == null or link == null:
@@ -564,7 +564,7 @@ func _wire_progress(world: PhGame) -> void:
 	# and a restart; see [PhProgress].
 	if world.progress != null:
 		world.progress.durable_key_fn = func(id: StringName) -> String:
-			var session := server.session_by_userid(PhNetBridge.session_of(id)) \
+			var session: GSClientSession = server.session_by_userid(PhNetBridge.session_of(id)) \
 				if server != null else null
 			return String(stats_feed.key_for(session)) if session != null and stats_feed != null else ""
 
@@ -626,17 +626,6 @@ func _cmd_reload(ctx: GSCmdContext) -> void:
 
 	ctx.reply("%d documents read; %d refused. The next map draws from them." % [
 		loaded, world.catalogue.refused.size()])
-
-
-## This game's columns on the Tab board: the points, and which side.
-func _game_board_fields(session: Object) -> Dictionary:
-	var world := game as PhGame
-	var who: PhPlayer = world.players.get(PhNetBridge.player_key(int(session.get(&"userid")))) if world != null and session != null else null
-
-	if who == null:
-		return {}
-
-	return {"points": who.points, "team": world.team_of(who.player_id)}
 
 
 func describe() -> Dictionary:
