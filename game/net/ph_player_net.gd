@@ -152,34 +152,3 @@ func _register_net_vars() -> void:
 	replicate(&"net_marked", GSNetVar.Type.BOOL)
 	replicate(&"net_flashlight", GSNetVar.Type.BOOL)
 	replicate(&"net_warp", GSNetVar.Type.UINT).bits(4)
-
-
-func _net_apply_input(input: GSNetInput, _tick: int) -> void:
-	if _work != null:
-		_work.apply_input(self, input)
-
-
-## On the authority the whole game ticks as one: the first behaviour through drives the world, and the bridge says all
-## of them in one call. On a predicting client the one predicted player is all it may compute.
-func _net_simulate(tick: int, delta: float) -> void:
-	if _work != null:
-		_work.simulate(self, tick, delta)
-
-
-## What the simulation left this player as.
-func pull() -> void:
-	if player != null:
-		PhSeatWire.pull(self)
-
-
-## The server's answer, adopted wholesale: on the owner the rewind half of reconciliation. The node of a predicted
-## player is not moved, because the predictor reads it as what the client is showing.
-func _net_state_applied(tick: int) -> void:
-	if player != null:
-		PhSeatWire.applied(self, tick)
-
-
-## Every frame on a remote player.
-func _net_interpolated(_tick: int) -> void:
-	if player != null:
-		PhSeatWire.interpolated(self)
