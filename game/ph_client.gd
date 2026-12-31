@@ -872,6 +872,8 @@ func _build_audio() -> void:
 	add_child(audio)
 
 	var ready_now := audio.setup()
+	if ready_now.ok and audio.steps != null:
+		audio.steps.gear_of = gear_for
 
 	if not ready_now.ok:
 		GSLog.warn(CHANNEL, "no sound", {"why": ready_now.error.message})
@@ -1013,32 +1015,6 @@ const DRAWN_SETTLE_SEC := 0.6
 var _drawn_quiet: float = 0.0
 
 
-## The last seconds of the hide, beeped.
-func _present_hide() -> void:
-	if game == null or game.phase != PhGame.Phase.HIDE:
-		_beeped = -1
-		return
-
-	var second := int(ceilf(game.seconds_left()))
-
-	if second != _beeped and second <= 5 and second > 0:
-		_beeped = second
-
-		if audio != null:
-			var _heard := audio.on_countdown()
-
-
-func _present_effects(delta: float) -> void:
-	_present_flashlights()
-	if audio != null:
-		audio.listen_from(camera.global_position)
-		audio.keep_walkers(game.players.values())
-
-	if game.effects != null:
-		game.effects.viewer_position = camera.global_position
-		game.effects.advance(delta)
-
-
 ## The pose the free camera holds between frames, seeded from the camera as it was the frame
 ## the roam began, so the spectator starts where they were looking.
 var _free_cam: GSSpectatorFreeCam = null
@@ -1053,19 +1029,6 @@ func _flash_audio_ref() -> GSNodeRef:
 	if audio == null or audio.manager == null or not audio.manager.is_inside_tree():
 		return null
 	return GSNodeRef.of_path(audio.manager.get_path())
-
-
-## The light on the eye follows the server's state (but not for 0.4 s after our own switch); everybody else's beam, and ours when the camera is not our eye, comes from the crowd.
-func _present_flashlights() -> void:
-	if flash == null or not is_instance_valid(flash) or flash_crowd == null:
-		_make_flashlights()
-
-	var own_eye := not third_person and not is_spectating()
-	if _eye_light != null:
-		var _allowed: bool = _eye_light.step(flash, flash_crowd, player, game.players, camera, own_eye, game.map_id_str(), _flash_msec)
-	var native := PhRoundFrame.native
-	if native != null:
-		native.lights(game.players, player, own_eye, true, flash_crowd)
 
 
 ## The light on the eye and the crowd that draws everybody else's, whichever is missing.
