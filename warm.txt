@@ -415,7 +415,6 @@ addons/gs_player_char/nodes/gs_humanoid_legs.gd
 addons/gs_player_char/nodes/gs_humanoid_native_clips.gd
 addons/gs_player_char/nodes/gs_humanoid_native_legs.gd
 addons/gs_player_char/nodes/gs_humanoid_own_view.gd
-addons/gs_player_char/nodes/gs_humanoid_pose_record.gd
 addons/gs_player_char/nodes/gs_humanoid_stride.gd
 addons/gs_player_char/nodes/gs_humanoid_turn_limit.gd
 addons/gs_player_char/nodes/gs_player_body_break.gd
@@ -708,7 +707,6 @@ addons/zee_weapons/view/zee_world_wall_ray.gd
 game/net/ph_event.gd
 game/net/ph_events.gd
 game/net/ph_interest.gd
-game/net/ph_map_join.gd
 game/net/ph_net_bridge.gd
 game/net/ph_net_command.gd
 game/net/ph_net_link.gd
