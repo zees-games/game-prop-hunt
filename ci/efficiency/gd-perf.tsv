@@ -521,12 +521,7 @@ game/ph_spectate.gd::_name_of::alloc	1
 game/ph_spectate.gd::_pose_of::alloc	1
 game/ph_spectate.gd::_team_of::alloc	1
 game/ph_spectate.gd::line_for::string_build	5
-game/ph_touch.gd::_crosshair::alloc	3
-game/ph_touch.gd::_crosshair::dynamic_call	2
-game/ph_touch.gd::_crosshair::singleton_lookup	1
 game/ph_touch.gd::_fit::dynamic_call	2
-game/ph_touch.gd::crosshair_kind::alloc	2
-game/ph_touch.gd::crosshair_kind::untyped_array	2
 game/ph_touch.gd::describe::untyped_array	1
 game/ph_touch.gd::touch_layout::alloc	6
 game/ph_touch.gd::touch_layout::string_build	1

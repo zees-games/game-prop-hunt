@@ -218,11 +218,6 @@ static func register_actions(p_sampler: GSFpsSampler = null) -> void:
 var command_stamp: Callable = Callable()
 
 
-## The way the prop they are faces: their view, or what it was locked at.
-func prop_basis() -> Basis:
-	return disguise.hit_basis(controller.state.yaw if controller != null else 0.0)
-
-
 ## The hitboxes: a person's capsule and head, or one box the prop's size, turned.
 func build_hitboxes(combat: GSCombatManager) -> void:
 	hitboxes = GSHitboxSet.new()

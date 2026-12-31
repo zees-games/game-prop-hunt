@@ -436,7 +436,7 @@ func _test_turning() -> void:
 	prop.controller.state.yaw = 40.0
 	var _locked := game.turn(prop.player_id, PhGame.Turn.LOCK)
 	prop.controller.state.yaw = 120.0
-	_check(prop.disguise.locked and prop.prop_basis().is_equal_approx(Basis(Vector3.UP, deg_to_rad(40.0))),
+	_check(prop.disguise.locked and prop.disguise.hit_basis(prop.controller.state.yaw).is_equal_approx(Basis(Vector3.UP, deg_to_rad(40.0))),
 		"locked, the chair keeps the facing it was locked at")
 	var _tilted := game.turn(prop.player_id, PhGame.Turn.TILT_FORWARD)
 	_check(is_equal_approx(prop.disguise.pitch, game.config.tilt_step), "a tilt leans it by the step")

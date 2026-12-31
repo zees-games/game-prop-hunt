@@ -157,16 +157,16 @@ func _crosshair() -> void:
 	var foe := GSMobileAutoFire.TARGET_ENEMY
 	var friend := GSMobileAutoFire.TARGET_FRIEND
 	var prop := _hull(Vector3(0, 0, -10), false)
-	_check(PhTouch.crosshair_kind(eye, ahead, [prop], null, 0) == foe, "the crosshair on a living prop is an enemy")
-	_check(PhTouch.crosshair_kind(eye, Vector3(1, 0, 0), [prop], null, 0) == none, "looking away is nothing")
-	_check(PhTouch.crosshair_kind(eye, ahead, [], null, 0) == none, "real furniture (no hull) is never a target")
-	_check(PhTouch.crosshair_kind(eye, ahead, [prop, _hull(Vector3(0, 0, -5), true)], null, 0) == friend, "a fellow hunter in front holds fire")
-	_check(PhTouch.crosshair_kind(eye, ahead, [_hull(Vector3(0, 0, -PhTouch.MAX_RANGE - 5.0), false)], null, 0) == none, "a prop beyond the range is nothing")
+	_check(GSSimPhTouch.crosshair_kind(eye, ahead, [prop], null, 0) == foe, "the crosshair on a living prop is an enemy")
+	_check(GSSimPhTouch.crosshair_kind(eye, Vector3(1, 0, 0), [prop], null, 0) == none, "looking away is nothing")
+	_check(GSSimPhTouch.crosshair_kind(eye, ahead, [], null, 0) == none, "real furniture (no hull) is never a target")
+	_check(GSSimPhTouch.crosshair_kind(eye, ahead, [prop, _hull(Vector3(0, 0, -5), true)], null, 0) == friend, "a fellow hunter in front holds fire")
+	_check(GSSimPhTouch.crosshair_kind(eye, ahead, [_hull(Vector3(0, 0, -65.0), false)], null, 0) == none, "a prop beyond the range is nothing")
 	var crowd: Array = []
 	for i in 31:
 		crowd.append(_hull(Vector3(float(i % 8) - 4.0, 0, -6.0 - float(i)), false))
 	var t := Time.get_ticks_usec()
 	for _r in 200:
-		var _k := PhTouch.crosshair_kind(eye, ahead, crowd, null, 0)
+		var _k := GSSimPhTouch.crosshair_kind(eye, ahead, crowd, null, 0)
 	var each_ms := float(Time.get_ticks_usec() - t) / 200.0 / 1000.0
 	_check(each_ms < 0.1, "the crosshair query over 32 players is under 0.1 ms", "%.4f ms" % each_ms)

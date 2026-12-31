@@ -2,14 +2,13 @@ extends CanvasLayer
 
 ## The phone's controls: gs-mobile's stick, drag-look and buttons over the HUD, driving the client's own [GSFpsTouchSampler].
 ## The buttons are the side's ([method touch_layout], shown by [method show_for]; the sets: docs/comment-notes.md). Auto-fire
-## is the server's (`sv_autofire`, off here); the crosshair only ever calls a living prop's hull an enemy ([method crosshair_kind]).
+## is the server's (`sv_autofire`, off here); the crosshair is gs-sim's (`GSSimPhTouch`): only a living prop's
+## hull within 60 m and in sight is an enemy. A subclass's own [code]_crosshair() -> int[/code] answers in its place.
 
 # No CHANNEL: buttons that emit signals; what they cause is logged where it happens.
 
 signal pressed(id: StringName)
 signal released(id: StringName)
-
-const MAX_RANGE := 60.0
 
 var controls: GSMobileControls = null
 ## The GSGameClient that fits the buttons each time the set changes.
@@ -84,7 +83,6 @@ func build(sampler: GSFpsSampler, rules: GSMobileRules = null) -> void:
 	if owner_client != null:
 		controls.ignore_fn = func(at: Vector2) -> bool: return bool(owner_client.call(&"touch_ignores", at))
 		controls.live_fn = func() -> bool: return bool(owner_client.call(&"touch_live"))
-		controls.crosshair_fn = _crosshair
 	controls.button_pressed.connect(func(id: StringName) -> void: pressed.emit(id))
 	controls.button_released.connect(func(id: StringName) -> void: released.emit(id))
 	controls.setup(sampler, rows(_hunter, _loadout))
@@ -159,64 +157,3 @@ func _apply() -> void:
 func _fit() -> void:
 	if client != null and client.has_method(&"fit_touch_buttons") and controls.buttons != null:
 		client.call(&"fit_touch_buttons", controls.buttons, rows(_hunter, _loadout))
-
-
-func _crosshair() -> int:
-	var host := owner_client
-	if not is_instance_valid(host) or not host.is_inside_tree():
-		return GSMobileAutoFire.TARGET_NONE
-	var cam := host.get_viewport().get_camera_3d()
-	var game: Object = host.get(&"game")
-	var me: Object = host.get(&"player")
-	if cam == null or game == null or me == null:
-		return GSMobileAutoFire.TARGET_NONE
-	var hulls: Array[Dictionary] = []
-	for p: Object in game.players.values():
-		if p == me or not is_instance_valid(p) or not p.is_alive():
-			continue
-		hulls.append({
-			"feet": (p as Node3D).global_position,
-			"height": float(p.hull_height()),
-			"radius": float(p.controller.tunables.radius),
-			"friend": game.team_of(p.player_id) == game.team_of(me.player_id),
-		})
-	var mask: int = game.physics.mask_of([&"world"]) if game.physics != null else 0
-	return crosshair_kind(cam.global_position, -cam.global_basis.z, hulls, cam.get_world_3d().direct_space_state, mask)
-
-
-## What the crosshair is on, from [param hulls] ({feet, height, radius, friend}, living players but the local one): the nearest
-## hull the ray passes through. ENEMY for a living prop's, FRIEND for a fellow hunter, NONE when nothing is, a wall is in front
-## or the prop is out of [constant MAX_RANGE]. Real furniture is never a target: a hunter pays health for it.
-static func crosshair_kind(eye: Vector3, forward: Vector3, hulls: Array, space: PhysicsDirectSpaceState3D, mask: int) -> int:
-	var best_t := INF
-	var best: Dictionary = {}
-	for h: Dictionary in hulls:
-		var t := ray_hull_distance(eye, forward, h["feet"], float(h["height"]), float(h["radius"]))
-		if t >= 0.0 and t < best_t:
-			best_t = t
-			best = h
-	if best.is_empty():
-		return GSMobileAutoFire.TARGET_NONE
-	if bool(best["friend"]):
-		return GSMobileAutoFire.TARGET_FRIEND
-	if best_t > MAX_RANGE:
-		return GSMobileAutoFire.TARGET_NONE
-	if space != null and mask != 0:
-		var at: Vector3 = (best["feet"] as Vector3) + Vector3(0.0, float(best["height"]) * 0.5, 0.0)
-		if not space.intersect_ray(PhysicsRayQueryParameters3D.create(eye, at, mask)).is_empty():
-			return GSMobileAutoFire.TARGET_NONE
-	return GSMobileAutoFire.TARGET_ENEMY
-
-
-## Distance along [param dir] (unit) to the closest approach of the vertical segment feet..feet+height when it passes
-## within [param radius]; -1 when it misses or is behind the eye.
-static func ray_hull_distance(from: Vector3, dir: Vector3, feet: Vector3, height: float, radius: float) -> float:
-	var w := from - feet
-	var denom := height * (dir.y * dir.y - 1.0)
-	var s := 0.5 if absf(denom) < 0.0001 else (dir.y * dir.dot(w) - w.y) / denom
-	s = clampf(s, 0.0, 1.0)
-	var on_segment := feet + Vector3(0.0, height * s, 0.0)
-	var t := dir.dot(on_segment - from)
-	if t <= 0.0 or (from + dir * t).distance_to(on_segment) > radius:
-		return -1.0
-	return t

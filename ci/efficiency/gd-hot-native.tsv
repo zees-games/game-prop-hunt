@@ -553,7 +553,6 @@ game/ph_player.gd::note_dealt::hot_gdscript	5
 game/ph_player.gd::place_at::hot_gdscript	8
 game/ph_player.gd::present_beacon::hot_gdscript	15
 game/ph_player.gd::present_body::hot_gdscript	1
-game/ph_player.gd::prop_basis::hot_gdscript	1
 game/ph_player.gd::refit::hot_gdscript	2
 game/ph_player.gd::retune::hot_gdscript	7
 game/ph_player.gd::simulate::hot_gdscript	4
@@ -629,14 +628,11 @@ game/ph_stand_ins.gd::pool::hot_gdscript	8
 game/ph_stand_ins.gd::spots_changed::hot_gdscript	1
 game/ph_stand_ins.gd::stock::hot_gdscript	2
 game/ph_touch.gd::_apply::hot_gdscript	3
-game/ph_touch.gd::_crosshair::hot_gdscript	20
 game/ph_touch.gd::_fit::hot_gdscript	2
 game/ph_touch.gd::active::hot_gdscript	1
-game/ph_touch.gd::crosshair_kind::hot_gdscript	18
 game/ph_touch.gd::is_held::hot_gdscript	1
 game/ph_touch.gd::offer_loadout::hot_gdscript	3
 game/ph_touch.gd::over_menu_button::hot_gdscript	2
-game/ph_touch.gd::ray_hull_distance::hot_gdscript	9
 game/ph_touch.gd::rows::hot_gdscript	5
 game/ph_touch.gd::show_for::hot_gdscript	3
 game/ph_touch.gd::sync::hot_gdscript	4
