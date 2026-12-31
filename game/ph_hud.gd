@@ -40,6 +40,8 @@ func _hud_theme() -> Theme:
 	return piece_theme()
 
 
+var _icons: GSWeaponIconStyle = PhWeaponIcons.shared
+var _platform_class: Script = GSPlatform
 var game: PhGame = null
 var player: PhPlayer = null
 
@@ -59,7 +61,7 @@ var strip: GSScoreStrip = null
 var vitals: GSVitals = null
 ## "Look at a prop" with the disguise key drawn as a key, while a prop is undisguised.
 var prompt: GSKeyPrompt = null
-## Bottom right, a hunter's: the weapon in hand and `magazine | reserve`. See [method _draw_ammo].
+## Bottom right, a hunter's: the weapon in hand and `magazine | reserve`.
 var ammo: GSAmmoCounter = null
 ## The held weapon's sprite over [member ammo]; nothing drawn when it has none.
 var weapon_icon: GSWeaponIconPlate = null
@@ -274,240 +276,8 @@ func _bar(colour: Color) -> ColorRect:
 	return _bar_at(colour, Control.PRESET_BOTTOM_LEFT, 24.0, -288.0, 224.0, -280.0)
 
 
-func _process(delta: float) -> void:
-	present_blind(delta)
-
-	if game == null or game.config == null or _root == null:
-		return
-
-	var side := game.team_of(player.player_id) if player != null else 0
-	var left := game.seconds_left()
-
-	var caption := ""
-	match game.phase:
-		PhGame.Phase.HIDE:
-			caption = "until hunters are released"
-		PhGame.Phase.SEEK:
-			caption = "until props win" if game.config.timeout_winner == PhGame.PROPS else "time left"
-		_:
-			caption = "waiting for players" if not game.sides_are_playable() else "between rounds"
-
-	# The caption under the clock rather than over it, as the strip draws every game's: it
-	# reads "until props win · Maple Grove School", a line that needs no value after it (the
-	# clock above is the value; "Props win in" on its own read as a time gone missing).
-	var running := game.phase != PhGame.Phase.IDLE
-	strip.show_clock(
-		GSScoreStrip.clock_text(left) if running else "", running and left <= LOW_CLOCK_SEC,
-		caption, str(game.map_doc.get("name", ""))
-	)
-	if running:
-		strip.show_scores(
-			game.alive_on(PhGame.PROPS), game.alive_on(PhGame.HUNTERS), "PROPS LEFT", "HUNTERS",
-			game.side_colour(PhGame.PROPS), game.side_colour(PhGame.HUNTERS)
-		)
-	else:
-		strip.hide_scores()
-
-	_draw_vitals(side)
-	_draw_ammo(side)
-	_draw_hints(side)
-	_draw_meter(side)
-	_crosshair.visible = side == PhGame.HUNTERS and player != null and player.is_alive() and not is_blindfolded()
-
-	tick_shout(delta)
-
-
-func _draw_vitals(side: int) -> void:
-	var shown := player != null and player.is_alive() and not player.watching and side != 0 \
-		and player.health != null
-	vitals.visible = shown
-
-	if not shown:
-		# cleared once, not rewritten every frame
-		if _vitals_state != -1:
-			_vitals_state = -1
-			_as.text = ""
-			_lock.text = ""
-			prompt.clear()
-		return
-
-	# The side's colour as the fill, which is what the disc said; a cross only on a body,
-	# because a chair's health is not a person's.
-	var disguised := player.is_disguised()
-	var colour := game.side_colour(side)
-	vitals.fill_colour = colour
-	vitals.show_cross = side == PhGame.HUNTERS or not disguised
-	vitals.show_vitals(player.health.health, player.health.max_health)
-
-	# The words change with the disguise, the lock and the reveal, not with the frame: built when one does.
-	var prop_id: StringName = player.disguise.prop_id if disguised else &""
-	var locked: bool = disguised and player.disguise.locked
-	var aside: bool = not disguised and player.set_aside != null
-	var state := side | (int(disguised) << 4) | (int(locked) << 5) | (int(aside) << 6) | (int(is_blind()) << 7)
-	if state == _vitals_state and prop_id == _vitals_prop:
-		return
-	_vitals_state = state
-	_vitals_prop = prop_id
-	_as.add_theme_color_override("font_color", colour.lightened(0.45))
-	_lock.text = ""
-	var words := ""
-
-	if side != PhGame.PROPS:
-		_as.text = "HUNTER"
-	elif disguised:
-		_as.text = "You are: %s" % game.props_catalogue.title_of(prop_id)
-		_lock.text = "ROTATION LOCKED" if locked else "rotation free  (%s locks)" % _key(PhBindings.LOCK)
-	elif aside:
-		_as.text = "Showing yourself  (+points)"
-		_lock.text = "%s to hide again" % _key(PhBindings.REVEAL)
-	else:
-		_as.text = "PROP"
-		words = "Look at a prop and become it"
-
-	if words == "" or is_blind():
-		prompt.clear()
-	else:
-		prompt.show_prompt(words, _key(PhBindings.DISGUISE))
-
-
-## The counter, from the rig the hunter draws: the magazine and the reserve, low at a quarter of
-## a magazine (when a reload is worth starting); a melee weapon by its name alone.
-func _draw_ammo(side: int) -> void:
-	var rig := _rig()
-	var def := rig.current_def() if rig != null and is_instance_valid(rig) and rig.arsenal != null else null
-	var shown := def != null and side == PhGame.HUNTERS and player != null and player.is_alive() \
-		and not player.watching and not is_blindfolded()
-	ammo.visible = shown
-
-	if not shown:
-		ammo.clear()
-		weapon_icon.clear()
-		return
-
-	var sprite := PhWeaponIcons.shared.texture(def.id)
-	weapon_icon.show_icon(sprite, def.id)
-
-	var title := def.display_name if def.display_name != "" else String(def.id)
-
-	if def.ammo_type == &"" or rig.arsenal.current() == null:
-		ammo.show_ammo(title, -1, -1)
-		return
-
-	var held := rig.arsenal.current()
-	var reserve := rig.arsenal.ammo().count(def.ammo_type)
-
-	if def.magazine > 0:
-		ammo.show_ammo(title, held.magazine, reserve,
-			float(held.magazine) <= float(def.magazine) * 0.25, def.infinite_reserve)
-	else:
-		ammo.show_ammo(title, reserve, -1, reserve <= 0, false)
-
-
-func _draw_hints(side: int) -> void:
-	if player == null or not player.is_alive() or player.watching or side == 0 or is_blindfolded():
-		_hints.text = ""
-		return
-
-	var lines := PackedStringArray()
-
-	if side == PhGame.PROPS and GSPlatform.has_touch():
-		pass  # The phone's buttons are labelled; a list of keyboard keys beside them is noise.
-	elif side == PhGame.PROPS:
-		lines.append("%s  Become what you look at" % _key(PhBindings.DISGUISE))
-		lines.append("%s  Show yourself / hide again" % _key(PhBindings.REVEAL))
-		lines.append("%s  Lock rotation" % _key(PhBindings.LOCK))
-		lines.append("%s / %s  Taunt / pick one" % [_key(PhBindings.TAUNT), _key(PhBindings.TAUNT_MENU)])
-		lines.append("%s %s %s %s  Tilt   %s  Upright" % [
-			_key(PhBindings.TILT_FORWARD), _key(PhBindings.TILT_BACK),
-			_key(PhBindings.TILT_LEFT), _key(PhBindings.TILT_RIGHT), _key(PhBindings.STRAIGHTEN)])
-	else:
-		lines.append("Shoot the props. Shooting furniture hurts you.")
-		lines.append(_weapon_hint())
-		lines.append("%s  Aim   %s  Quick melee" % [_key(PhBindings.AIM), _key(PhBindings.BASH)])
-		if loadout_offered and not GSPlatform.has_touch():
-			lines.append("%s  Loadout (next round)" % _key(&"gs_menu_loadout"))
-
-	if side == PhGame.PROPS and player.reveal_wait > 0.0 and player.is_disguised():
-		lines.append("show yourself again in %d s" % int(ceilf(player.reveal_wait)))
-
-	_hints.text = "\n".join(lines)
-
-
-func _draw_meter(side: int) -> void:
-	var shown := side == PhGame.PROPS and player != null and player.is_alive() \
-		and game.phase == PhGame.Phase.SEEK and game.config.show_taunt_meter and player.taunt_meter > 0.02
-	_meter_back.visible = shown
-	_meter_fill.visible = shown
-	_meter_label.text = ""
-
-	if not shown:
-		return
-
-	_meter_fill.offset_right = 24.0 + 200.0 * clampf(player.taunt_meter, 0.0, 1.0)
-	var until := (1.0 - player.taunt_meter) * game.config.auto_taunt_seconds
-	_meter_label.text = "Move, or you taunt in %d s" % int(ceilf(until))
-
-
-## The rig the hunter draws (the client's, corrected from the server's), else the player's own.
-func _rig() -> ZeeWeaponRig:
-	if weapons_fn.is_valid():
-		return weapons_fn.call() as ZeeWeaponRig
-	if player != null and is_instance_valid(player):
-		return player.weapons
-	return null
-
-
-## "R  Reload   1 2 3  Weapons   5  Grenade", from the slots the hunter carries and the keys they
-## are bound to. It said "1-3 Weapons" whatever was carried and however the keys were bound, so a
-## grenade taken on B (slot five) was on a key the hints never named.
-func _weapon_hint() -> String:
-	var rig := _rig()
-	var carried: Array[int] = [1, 2, 3]
-	if rig != null and is_instance_valid(rig) and rig.arsenal != null:
-		carried = rig.arsenal.slots()
-	var weapons := PackedStringArray()
-	var grenade := ""
-	for slot in carried:
-		if slot < 1 or slot > PhBindings.SLOTS.size():
-			continue
-		var key := _key(PhBindings.SLOTS[slot - 1])
-		if slot == ZeeIds.SLOT_THROWN:
-			grenade = key
-		else:
-			weapons.append(key)
-	var line := "%s  Reload" % _key(PhBindings.RELOAD)
-	if not weapons.is_empty():
-		line += "   %s  Weapons" % " ".join(weapons)
-	if grenade != "":
-		line += "   %s  Grenade" % grenade
-	return line
-
-
 func _key(action: StringName) -> String:
 	return str(key_fn.call(action)) if key_fn.is_valid() else String(action)
-
-
-func present_blind(delta: float) -> void:
-	if blind_overlay == null:
-		return
-
-	super.present_blind(delta)
-	var folded := is_blindfolded()
-	fade(blindfold, folded, delta)
-
-	if _blindfold_label != null:
-		_blindfold_label.visible = folded
-
-		if folded and game != null:
-			var left := game.seconds_left()
-			# The strip's own words, so the two clocks on a hunter's screen never disagree by
-			# the second one rounds down and the other up.
-			var offered := loadout_offered and not GSPlatform.has_touch()
-			if changed(BLINDFOLD_LINE, int(ceilf(maxf(left, 0.0))) * 2 + int(offered)):
-				_blindfold_label.text = "Blindfolded while the props hide\n%s" % GSScoreStrip.clock_text(left)
-				# The hide is when a new loadout goes straight into the hands (PhGame.rearm_if_allowed).
-				if offered:
-					_blindfold_label.text += "\n%s  Choose your loadout" % _key(&"gs_menu_loadout")
 
 
 ## The client's hands this frame: the scope follows their progressive fade-in and the crosshair gives way as it rises.
