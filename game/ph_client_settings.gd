@@ -383,13 +383,6 @@ func _attach_held_arms(camera: Camera3D) -> void:
 	_held_arms.call(&"attach", camera, view_model, player.arms_look(game.side_colour(game.team_of(player.player_id))), PhPlayer.BODY_HEIGHT)
 
 
-## Draws the held arms while [param show] (a living hunter in first person).
-func _present_held_arms(show: bool, speed: float, delta: float) -> void:
-	if _held_arms == null or not is_instance_valid(_held_arms):
-		return
-	_held_arms.call(&"present", show, speed, delta)  # perf-lint: allow dynamic_call gs-player-char 64 API, loaded by path for older shells
-
-
 func _drop_held_arms() -> void:
 	if _held_arms != null and is_instance_valid(_held_arms):
 		_held_arms.queue_free()

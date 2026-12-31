@@ -182,9 +182,7 @@ func _start_offline() -> void:
 			chat.say_locally("Achievement: %s (+%d)" % [title, points], Color(0.98, 0.84, 0.40))
 	)
 	# Offline the world is the authority, so its own word on a hit is the confirmation.
-	game.hit_landed.connect(func(id: StringName, point: Vector3, killed: bool, headshot: bool) -> void:
-		if id == &"local":
-			_on_hit(point, killed, headshot))
+	game.hit_landed.connect(offline_hit)
 	game.start()
 	GSLog.result(CHANNEL, "chat, offline", chat.attach(null))
 
@@ -236,12 +234,7 @@ func _connect_bridge() -> void:
 			chat.notice(text)
 		if audio != null:
 			var _denied := audio.deny())
-	bridge.weapon_used_by.connect(func(session_id: int, _times: int, kind: int) -> void:
-		if session_id == _watch_id or audio == null:
-			return
-		var who: PhPlayer = game.players.get(PhNetBridge.player_key(session_id))
-		if who != null:
-			var _heard := audio.on_weapon(who.global_position, kind))
+	bridge.weapon_used_by.connect(remote_used)
 
 
 func _build_netcode() -> GSResult:
@@ -433,11 +426,6 @@ func _hear_rig(armed: PhPlayer) -> void:
 	armed.weapons.used.connect(_on_rig_used.bind(armed))
 
 
-func _on_rig_used(outcome: GSWeaponOutcome, armed: PhPlayer) -> void:
-	if audio != null and is_instance_valid(armed):
-		var _heard := audio.on_weapon(armed.global_position, ZeeWeaponNet.kind_number(outcome.kind))
-
-
 func _on_phase(phase: int) -> void:
 	if hud == null or player == null:
 		return
@@ -619,9 +607,7 @@ func _arm_locally(weapon_id: StringName = &"") -> void:
 	# headless_run's "the drawn gun is the armed one" holds it.
 	_give_locally(weapon_id)
 
-	weapons.used.connect(func(outcome: GSWeaponOutcome) -> void:
-		if audio != null and camera != null:
-			var _heard := audio.on_weapon(camera.global_position, ZeeWeaponNet.kind_number(outcome.kind)))
+	weapons.used.connect(drawn_used)
 
 	_select_locally(weapon_id)
 
@@ -1025,101 +1011,6 @@ const DRAWN_SETTLE_SEC := 0.6
 
 ## Simulated seconds the drawn gun has gone without a trigger, a reload or a switch.
 var _drawn_quiet: float = 0.0
-
-
-## Brings the drawn gun's magazine and reserve (what the HUD counts) to the server's once quiet for [constant DRAWN_SETTLE_SEC].
-## The drawn gun predicts, so a shot the server refused or a fresh round's refill would leave the counter wrong with nothing to correct it.
-## Returns true when it changed anything.
-func correct_drawn() -> bool:
-	if weapons == null or weapons.arsenal == null or _drawn_quiet < DRAWN_SETTLE_SEC:
-		return false
-
-	var source := _server_count()
-
-	if source.is_empty() or bool(source.busy):
-		return false
-
-	var arsenal := weapons.arsenal
-	var held := arsenal.current()
-
-	if held == null or int(source.slot) != arsenal.current_slot() or arsenal.is_reloading() or arsenal.is_switching():
-		return false
-
-	var changed := false
-
-	if held.def.uses_magazine() and held.magazine != int(source.magazine):
-		held.magazine = clampi(int(source.magazine), 0, held.def.magazine)
-		changed = true
-
-	if held.def.ammo_type != &"" and not held.def.infinite_reserve \
-			and arsenal.ammo().count(held.def.ammo_type) != int(source.reserve):
-		arsenal.ammo().set_count(held.def.ammo_type, maxi(int(source.reserve), 0))
-		changed = true
-
-	return changed
-
-
-## The server's count for this player's gun: `{magazine, reserve, slot, busy}`, or empty.
-func _server_count() -> Dictionary:
-	if _offline:
-		var world: ZeeWeaponRig = player.weapons if player != null else null
-		if world == null or world == weapons or world.arsenal == null or world.arsenal.current() == null:
-			return {}
-		var def := world.current_def()
-		return {
-			"magazine": world.arsenal.current().magazine,
-			"reserve": world.arsenal.ammo().count(def.ammo_type) if def.ammo_type != &"" else 0,
-			"slot": world.arsenal.current_slot(),
-			"busy": world.arsenal.is_reloading() or world.arsenal.is_switching(),
-		}
-
-	var mine: Variant = bridge._behaviours.get(_watch_id) if bridge != null else null
-	if not (mine is PhPlayerNet):
-		return {}
-	var behaviour := mine as PhPlayerNet
-	return {
-		"magazine": behaviour.net_magazine, "reserve": behaviour.net_reserve, "slot": behaviour.net_slot,
-		"busy": behaviour.net_reloading or behaviour.net_switching,
-	}
-
-
-## A hit the server confirmed for this player's shot: the marker, and zee's red burst on the body
-## at the server's point (`ZeeShotFx.play_body_hit`, by `has_method` for an older shell's zee;
-## it skips a burst its own presentation ray already drew).
-func _on_hit(point: Vector3, killed: bool, headshot: bool) -> void:
-	if hud != null:
-		hud.confirm_hit(killed, headshot)
-	if weapons == null or not is_instance_valid(weapons) or not weapons.has_method(&"shot_fx"):
-		return
-	var fx: Object = weapons.call(&"shot_fx")
-	if fx == null or not fx.has_method(&"play_body_hit"):
-		return
-	var from: Vector3 = camera.global_position if camera != null else point + Vector3.UP
-	fx.call(&"play_body_hit", point, point - from)
-
-
-## Down the sights: a hunter's hands come up while Aim is held, the lens zooms by the weapon's `aim_fov_scale` (from [member base_fov], so nothing compounds),
-## and the HUD fades its dot and shows a scope. Nobody aims as a prop, dead, blindfolded, watching, in third person or with the pointer free.
-func _present_aim() -> void:
-	var hands := view_model if view_model != null and is_instance_valid(view_model) else null
-	if hands != null:
-		hands.aim_input(_aiming and _aim_allowed())
-	camera.fov = base_fov * (hands.aim_fov_scale() if hands != null and not is_spectating() else 1.0)
-	if hud != null:
-		hud.follow_hands(hands)
-
-
-## Whether the sights may come up: not as a prop, dead, blindfolded, watching, in third person or with the pointer free.
-func _aim_allowed() -> bool:
-	var blind := hud != null and hud.is_blindfolded()
-	return _pointer_ours() and is_hunter() and not third_person and not is_spectating() and player != null and player.is_alive() and not blind
-
-
-## What the command says about the sights: the view model's own state (a toggle in the rules reaches the server's spread and pace as it does the
-## picture), and nothing when the sights may not come up.
-func _aim_sent() -> bool:
-	var hands := view_model if view_model != null and is_instance_valid(view_model) else null
-	return _aim_allowed() and (hands.is_aim_held() if hands != null else _aiming)
 
 
 ## The last seconds of the hide, beeped.
