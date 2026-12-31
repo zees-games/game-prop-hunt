@@ -576,28 +576,6 @@ func _tell_every_disguise(peer_id: int) -> void:
 			_tell(peer_id, PhEvents.Kind.DISGUISE, _disguise_body(id))
 
 
-## A view changed on the server, told to its owner and nobody else.
-## Who somebody watches is private; a stand-in (peer zero) is told nothing, which `_tell` guarantees.
-func _on_spectate_changed(key: String) -> void:
-	var player_id := StringName(key)
-	if game == null or game.spectate == null or game.spectate.manager == null:
-		return
-
-	var session_id := session_of(player_id)
-	var peer_id := peer_for_player(session_id)
-
-	if peer_id <= 0 or not _ready_peers.has(peer_id):
-		return
-
-	var view := game.spectate.manager.view(String(player_id))
-	var target := session_of(StringName(view.target)) if view.target != "" else 0
-	var killer := session_of(StringName(view.killer)) if view.killer != "" else 0
-
-	_tell(peer_id, PhEvents.Kind.SPECTATE, PhEvents.write_spectate(
-		session_id, int(view.mode), target, killer, view.death_position
-	))
-
-
 func _on_request(message: GSNetMessage) -> void:
 	var ask := message as PhRequest
 
@@ -763,16 +741,6 @@ func ask_say(channel_id: StringName, text: String) -> void:
 	_ask(PhEvents.Ask.SAY, PhEvents.write_say(channel_id, text))
 
 
-## Out, and asking to watch somebody else: +1 next, -1 previous, 0 the other camera.
-func ask_spectate(direction: int) -> void:
-	_ask(PhEvents.Ask.SPECTATE, PhEvents.write_ask_spectate(direction))
-
-
-## The free-camera key.
-func ask_spectate_roam() -> void:
-	_ask(PhEvents.Ask.SPECTATE, PhEvents.write_ask_spectate_roam())
-
-
 ## Become what I am looking at. The server looks, from where it has this player's eyes.
 func ask_disguise() -> void:
 	_ask(PhEvents.Ask.DISGUISE, PackedByteArray([0]))
@@ -860,19 +828,7 @@ func _on_event(message: GSNetMessage) -> void:
 
 				phase_received.emit(int(moved["phase"]))
 		PhEvents.Kind.SPECTATE:
-			var view := PhEvents.read_spectate(reader)
-
-			if bool(view["ok"]) and game.spectate != null:
-				game.spectate.apply_view(
-					player_key(int(view["viewer"])),
-					int(view["mode"]),
-					player_key(int(view["target"])) if int(view["target"]) != 0 else &"",
-					player_key(int(view["killer"])) if int(view["killer"]) != 0 else &"",
-					view["death_at"]
-				)
-				spectate_received.emit(
-					int(view["viewer"]), int(view["mode"]), int(view["target"])
-				)
+			_apply_spectate(reader)
 		PhEvents.Kind.DISGUISE:
 			var worn := PhEvents.read_disguise(reader)
 
