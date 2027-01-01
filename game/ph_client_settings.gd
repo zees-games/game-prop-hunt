@@ -234,6 +234,7 @@ func _build_settings() -> void:
 
 
 ## The key an action is on, as the player has it bound.
+# hot-script: rules runs at setup, on a setting change or on a command. Per-tick work here: WRITE IT IN RUST.
 func _key(action: StringName) -> String:
 	if settings != null and settings.bindings != null:
 		var text := settings.bindings.key_for(action)
@@ -245,6 +246,7 @@ func _key(action: StringName) -> String:
 
 
 ## The free camera key's bound text, for the spectator line. Set when it can change: on adopting a player and on a setting.
+# hot-script: rules runs at setup, on a setting change or on a command. Per-tick work here: WRITE IT IN RUST.
 func _name_roam_key() -> void:
 	if game != null and game.spectate != null:
 		game.spectate.roam_key = _key(PhBindings.ROAM)

@@ -340,6 +340,7 @@ func _prepare() -> void:
 
 
 ## Sets the annotator going over the baked mesh, told which pieces of furniture a prop may be.
+# hot-script: rules for tools, surveys and map building. Per-tick work here: WRITE IT IN RUST.
 func _start_annotator(map: Node3D, props: Array, usable: PackedInt32Array, _catalogue: Object) -> void:
 	_job = null
 	annotations = null
@@ -383,6 +384,7 @@ var _annotate_ms: float = 0.0
 
 
 ## Takes in the annotations once gs-sim, which runs a fixed budget of their slices a tick, is done with them.
+# hot-script: rules for tools, surveys and map building. Per-tick work here: WRITE IT IN RUST.
 func _take_annotations(key: String) -> void:
 	if not _job.is_settled():
 		return

@@ -315,7 +315,7 @@ func _on_roster_changed(session_id: int) -> void:
 		_follow_side()
 
 
-func _adopt(candidate: PhPlayer) -> void:  # hot-script: wiring once per adopted player, not per tick
+func _adopt(candidate: PhPlayer) -> void:  # hot-script: rules wiring once per adopted player, not per tick. Per-tick work here: WRITE IT IN RUST.
 	if candidate == null or player == candidate:
 		return
 

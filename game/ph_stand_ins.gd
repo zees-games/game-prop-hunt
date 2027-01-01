@@ -57,6 +57,7 @@ func kin(props: Array, radius: float) -> PackedInt32Array:  # perf-lint: allow u
 
 
 ## Which of [param props] a player may hide as and that start no higher than [param top].
+# hot-script: rules runs on a player, entity or button event. Per-tick work here: WRITE IT IN RUST.
 func usable(props: Array, catalogue: Object, rules: GSPropDisguiseRules, top: float) -> PackedInt32Array:  # perf-lint: allow untyped_array a survey, not a tick
 	if _native() == null:
 		return PackedInt32Array()
@@ -64,6 +65,7 @@ func usable(props: Array, catalogue: Object, rules: GSPropDisguiseRules, top: fl
 
 
 ## The kind of the piece nearest to [param at] a player may hide as, or none.
+# hot-script: rules runs on a player, entity or button event. Per-tick work here: WRITE IT IN RUST.
 func nearest(props: Array, catalogue: Object, rules: GSPropDisguiseRules, at: Vector3) -> StringName:  # perf-lint: allow untyped_array a pick, not a tick
 	if _native() == null:
 		return &""
