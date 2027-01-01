@@ -1179,9 +1179,6 @@ func _disarm(player: PhPlayer) -> void:
 	player.weapons = null
 
 
-## The hunters' guns, while they seek. A blindfolded hunter fires nothing. A shot that stops on a real prop costs its
-## hunter ([method _charge]) and may break the piece ([method _on_furniture_broke]); a grenade goes to [member projectiles].
-# native-twin: GSSimArmedTurn.run_seek
 ## What a shot does to the toys. A subclass may answer its own, here and in the hooks below: gs-sim calls one only when a
 ## class overrides it, and does the work itself otherwise.
 # native-twin: GSSimArmedTurn.toys
