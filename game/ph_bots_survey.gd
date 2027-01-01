@@ -55,8 +55,6 @@ var _nav_places: bool = false
 ## gs-sim's minds of the stand-ins, and the ray they and the survey see by.
 var _minds: RefCounted = GSNativeHooks.make(&"GSSimPropMinds", "prop hunt's stand-ins stand still")
 var _sight: RefCounted = GSNativeHooks.make(&"GSSimSightRay", "prop hunt's stand-ins see nobody")
-## Slice budget of the annotator each tick (see slice_cost): fixed, so a seeded round replays the same.
-const SLICES_PER_TICK := 8
 var _survey_at: int = 0
 ## What the survey needs that no random draw changes, made before its tick: the stages done for `_baked`, the nav answer for each side of each surveyed piece, and the kin counts.
 var _ahead_stage: int = 0
@@ -281,7 +279,7 @@ func _prepare() -> void:
 		return
 
 	if _job != null and key == _first_survey:
-		_step_annotator(key)
+		_take_annotations(key)
 		return
 
 	if key != _baked:
@@ -384,17 +382,8 @@ func _start_annotator(map: Node3D, props: Array, usable: PackedInt32Array, _cata
 var _annotate_ms: float = 0.0
 
 
-func _step_annotator(key: String) -> void:
-	var started := Time.get_ticks_usec()
-	var budget := SLICES_PER_TICK
-	while budget > 0:
-		var cost := _job.slice_cost()
-		if cost > budget and budget < SLICES_PER_TICK:
-			break
-		budget -= cost
-		if not _job.step():
-			break
-	_annotate_ms += (Time.get_ticks_usec() - started) / 1000.0
+## Takes in the annotations once gs-sim, which runs a fixed budget of their slices a tick, is done with them.
+func _take_annotations(key: String) -> void:
 	if not _job.is_settled():
 		return
 	var job := _job

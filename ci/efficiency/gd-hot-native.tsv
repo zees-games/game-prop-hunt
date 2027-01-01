@@ -51,7 +51,6 @@ game/ph_bots_survey.gd::_prepare_ahead_step::hot_gdscript	19
 game/ph_bots_survey.gd::_set_survey_tick::hot_gdscript	1
 game/ph_bots_survey.gd::_sides_beside::hot_gdscript	22
 game/ph_bots_survey.gd::_start_annotator::hot_gdscript	35
-game/ph_bots_survey.gd::_step_annotator::hot_gdscript	22
 game/ph_bots_survey.gd::_usable_furniture::hot_gdscript	1
 game/ph_bots_survey.gd::config_of::hot_gdscript	1
 game/ph_bots_survey.gd::dt::hot_gdscript	1
@@ -297,7 +296,6 @@ game/ph_module_vote.gd::_set_vote_hooks::hot_gdscript	50
 game/ph_nav_annotator.gd::_hide_score::hot_gdscript	38
 game/ph_nav_annotator.gd::fit_of::hot_gdscript	1
 game/ph_nav_annotator.gd::index_pieces::hot_gdscript	7
-game/ph_nav_annotator.gd::slice_cost::hot_gdscript	1
 game/ph_paths.gd::art_root::hot_gdscript	1
 game/ph_paths.gd::art_root_in::hot_gdscript	7
 game/ph_paths.gd::rebase::hot_gdscript	1

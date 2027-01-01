@@ -60,8 +60,6 @@ game/ph_bots_survey.gd::_start_annotator::dynamic_call	4
 game/ph_bots_survey.gd::_start_annotator::singleton_lookup	1
 game/ph_bots_survey.gd::_start_annotator::string_build	1
 game/ph_bots_survey.gd::_start_annotator::untyped_array	3
-game/ph_bots_survey.gd::_step_annotator::alloc	2
-game/ph_bots_survey.gd::_step_annotator::dynamic_call	1
 game/ph_bots_survey.gd::_usable_furniture::dynamic_call	1
 game/ph_bots_survey.gd::_usable_furniture::untyped_array	1
 game/ph_bots_survey.gd::config_of::dynamic_call	1
