@@ -302,6 +302,7 @@ func map_rows() -> Array:
 	return out
 
 
+# hot-script: rules runs at load, on an event or for tools. Per-tick work here: WRITE IT IN RUST.
 func weapon_command_for(player: PhPlayer) -> GSWeaponCommand:
 	var all := _all
 	if all != null:
