@@ -36,23 +36,8 @@ func _set_vote_hooks(world: PhGame) -> void:
 	vote.apply_fn = func(id: StringName) -> GSResult:
 		world.next_map_id = id
 		return GSResult.success(id)
-	vote.due_fn = func() -> bool:
-		return world.rounds_left_on_map() <= 1
-	vote.voters_fn = func() -> Array:
-		var out: Array = []
-
-		for id: Variant in world.players:
-			var player: PhPlayer = world.players[id]
-
-			if player == null or player.is_bot:
-				continue
-
-			var userid := PhNetBridge.session_of(StringName(str(id)))
-
-			if userid > 0:
-				out.append(StringName(str(userid)))
-
-		return out
+	vote.due_fn = GSSimStatic.of(&"GSSimVoteTick", &"last_round").bind(world.get_instance_id())
+	vote.voters_fn = GSSimStatic.of(&"GSSimVoteTick", &"humans_of").bind(world.get_instance_id())
 	vote.announce_fn = func(line: String) -> void:
 		var chat: Object = services.get("chat") if services != null else null
 
@@ -85,8 +70,7 @@ func _set_vote_hooks(world: PhGame) -> void:
 	# Whether a round is live, for `time_up: finish_round`: warmup and the gap between rounds
 	# have nothing to play out, so a limit that runs out there changes at once. No match is
 	# "cannot tell", which holds as before.
-	vote.round_in_progress_fn = func() -> bool:
-		return world.match_node == null or world.match_node.is_live()
+	vote.round_in_progress_fn = GSSimStatic.of(&"GSSimVoteTick", &"round_live").bind(world.get_instance_id())
 
 
 ## The players' vote for the next map, over gs-vote: `!vote`, `!rtv`, `!nominate`.

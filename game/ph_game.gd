@@ -944,11 +944,6 @@ func _set_phase(to: int) -> void:
 	GSLog.debug(CHANNEL, "the round changed phase", {"phase": Phase.keys()[to]})
 
 
-## Rounds still to play on this map, this one included. 1 is the last.
-func rounds_left_on_map() -> int:
-	return maxi(config.rounds_per_map - _rounds_on_map, 1)
-
-
 ## The phase clock and the round check, which run every tick, are gs-sim's.
 static var _clock: RefCounted = GSNativeHooks.make(&"GSSimRoundClock", "no round moves on")
 
