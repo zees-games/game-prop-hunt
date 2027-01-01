@@ -1,9 +1,9 @@
 extends GSSimPhNet
 
 var _io_result: Variant = GSResult
-const Movement := GSFpsNetSync
-const Death := GSPlayerDeath
-const Spawn := GSWeaponSpawn
+var Movement: Variant = GSFpsNetSync
+var Death: Variant = GSPlayerDeath
+var Spawn: Variant = GSWeaponSpawn
 const CHAT_KINDS := GSChatMessage.KIND_NAMES
 var net: GSNetManager = null
 var link: Node = null

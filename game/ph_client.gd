@@ -1,6 +1,6 @@
 extends "ph_client_settings.gd"
 
-const FpsCommand := GSFpsCommand
+var FpsCommand: Variant = GSFpsCommand
 const PhRoundFrame := preload("ph_round_frame.gd")
 ## The killcam's frame while there is nothing to record.
 const KillPovView := preload("ph_kill_pov_view.gd")
