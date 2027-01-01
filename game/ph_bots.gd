@@ -103,7 +103,7 @@ func _settle(player: PhPlayer, spot: Dictionary) -> void:
 
 
 ## No mesh to survey: becomes the nearest piece it may.
-func _become_nearest(player: PhPlayer) -> void:
+func _become_nearest(player: PhPlayer) -> void:  # hot-script: rules not on a traced tick path (events, setup or a script override). Per-tick work here: WRITE IT IN RUST.
 	var props: Array = (game.get("map") as Node3D).get("props")
 	var best := stand_ins().nearest(props, game.get("props_catalogue"), game.get("rules"), player.controller.state.position)
 	if best != &"":

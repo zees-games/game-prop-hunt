@@ -742,8 +742,8 @@ func _build_killcam() -> void:
 	killcam = PhKillcam.new()
 	killcam.name = "RoundKillcam"
 	killcam._client = self
-	killcam.players_fn = func() -> Array: return game.players.values() if game != null else []
-	killcam.player_for_fn = func(key: StringName) -> Variant: return game.players.get(key) if game != null else null
+	killcam.players_fn = func() -> Array: return game.players.values() if game != null else []  # hot-script: hook callback for events, setup or a script override, not on a traced tick path. Per-tick work here: WRITE IT IN RUST.
+	killcam.player_for_fn = func(key: StringName) -> Variant: return game.players.get(key) if game != null else null  # hot-script: hook callback for events, setup or a script override, not on a traced tick path. Per-tick work here: WRITE IT IN RUST.
 	killcam.shot_fn = _killcam_shot
 	killcam.colour_fn = _killcam_colour
 	killcam.seconds_fn = func() -> float: return _killcam_sec if _killcam_sec >= 0.0 else game.config.killcam_seconds

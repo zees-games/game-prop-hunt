@@ -81,7 +81,7 @@ func build(sampler: GSFpsSampler, rules: GSMobileRules = null) -> void:
 	if rules != null:
 		controls.rules = rules
 	if owner_client != null:
-		controls.ignore_fn = func(at: Vector2) -> bool: return bool(owner_client.call(&"touch_ignores", at))
+		controls.ignore_fn = func(at: Vector2) -> bool: return bool(owner_client.call(&"touch_ignores", at))  # hot-script: hook callback for events, setup or a script override, not on a traced tick path. Per-tick work here: WRITE IT IN RUST.
 		controls.live_fn = Callable(owner_client, &"touch_live")
 	controls.button_pressed.connect(func(id: StringName) -> void: pressed.emit(id))
 	controls.button_released.connect(func(id: StringName) -> void: released.emit(id))
