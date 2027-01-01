@@ -314,6 +314,7 @@ func retune() -> void:
 
 ## Draws the beacon at [param at], from the admin's flag or the rule's. Returns whether it
 ## pinged.
+# hot-script: hook made and taken away once per beacon; each frame is native in rounds/bodies.rs. Per-tick work here: WRITE IT IN RUST.
 func present_beacon(delta: float, at: Vector3, local_view: bool, period: float) -> bool:
 	if not (beacon or marked) or not is_alive():
 		if beacon_marker != null:
