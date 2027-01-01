@@ -30,7 +30,6 @@ func _init() -> void:
 	eye_height = 0.0
 	prefer_own_side = true
 	guard_roam = true
-	fixed_index_fn = func(_key: String) -> int: return 0
 
 
 func _channel() -> String:
