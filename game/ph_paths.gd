@@ -11,6 +11,7 @@ const ZEE_PROBE := "assets/low-poly-guns/battle_rifle.glb"
 
 
 ## This game's content root: `res://` built in, the mount prefix delivered.
+# hot-script: rules runs once at load or setup. Per-tick work here: WRITE IT IN RUST.
 static func root() -> String:
 	# Through [Resource], because a const-preloaded script is typed as its own class and
 	# `resource_path` is not reachable on that — "Cannot find member resource_path in
@@ -28,7 +29,7 @@ static func rebase(path: String) -> String:
 ## [method rebase], against a root given rather than discovered.
 ## So the mounted case can be TESTED from a build: built in, [method root] is `res://` and every property that matters only in a pack is a tautology.
 ## A suite asserting them passed (101, 0 failed) with the bug put back; a check that cannot fail needs a real mount prefix.
-static func rebase_onto(path: String, here: String) -> String:
+static func rebase_onto(path: String, here: String) -> String:  # hot-script: rules runs once at load or setup. Per-tick work here: WRITE IT IN RUST.
 	if not path.begins_with("res://"):
 		return path
 
