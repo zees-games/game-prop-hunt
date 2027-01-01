@@ -1,5 +1,5 @@
 extends "ph_game_setup.gd"
-const _disguise_type := GSPropDisguise
+var _disguise_type: Variant = GSPropDisguise
 
 const PhRoundFrame := preload("ph_round_frame.gd")
 const PhMapDoc := preload("ph_map_doc.gd")

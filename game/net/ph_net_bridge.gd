@@ -1,6 +1,6 @@
 extends GSSimPhNet
 
-const _io_result := GSResult
+var _io_result: Variant = GSResult
 const Movement := GSFpsNetSync
 const Death := GSPlayerDeath
 const Spawn := GSWeaponSpawn
@@ -23,11 +23,11 @@ const PhRequest := preload("ph_request.gd")
 const PhGame := preload("../ph_game.gd")
 const PhMapDoc := preload("../ph_map_doc.gd")
 const PhPlayer := preload("../ph_player.gd")
-const _identity_type := GSNetIdentity
-const _avatar_type := GSAvatar
+var _identity_type: Variant = GSNetIdentity
+var _avatar_type: Variant = GSAvatar
 const _toy_type := PhToyNet
 const _map_doc_type := PhMapDoc
-const _disguise_type := GSPropDisguise
+var _disguise_type: Variant = GSPropDisguise
 
 ## Joins a [PhGame] to a [GSNetManager]: the netcode seam, and the only file that names both.
 ## Usage: attach(game, net), open_link(...), then server_tick / client_tick; see the gs-game netcode.

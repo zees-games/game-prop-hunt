@@ -1,5 +1,5 @@
 extends GSSimPhPlayer
-const _disguise_type := GSPropDisguise
+var _disguise_type: Variant = GSPropDisguise
 
 const PhConfig := preload("ph_config.gd")
 const PhController := preload("ph_controller.gd")
