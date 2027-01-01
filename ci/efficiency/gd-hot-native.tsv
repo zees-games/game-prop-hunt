@@ -299,8 +299,6 @@ game/ph_nav_annotator.gd::index_pieces::hot_gdscript	7
 game/ph_paths.gd::art_root::hot_gdscript	1
 game/ph_paths.gd::art_root_in::hot_gdscript	7
 game/ph_paths.gd::rebase::hot_gdscript	1
-game/ph_paths.gd::rebase_onto::hot_gdscript	5
-game/ph_paths.gd::root::hot_gdscript	2
 game/ph_player.gd::_atlas::hot_gdscript	4
 game/ph_player.gd::_present_prop::hot_gdscript	13
 game/ph_player.gd::arms_look::hot_gdscript	1
