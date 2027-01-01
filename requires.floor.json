@@ -1,14 +1,15 @@
 {
   "format": 1,
   "addons": {
-    "gs_audio": 35,
-    "gs_map": 57,
-    "gs_game": 103,
+    "gs_audio": 43,
+    "gs_game": 106,
+    "gs_map": 77,
     "gs_menu": 32,
     "gs_mobile": 1,
-    "gs_player_char": 53,
-    "gs_player_controller": 27,
+    "gs_player_char": 200,
+    "gs_player_controller": 91,
+    "gs_sim": 1129,
     "gs_ui": 35,
-    "zee_weapons": 11
+    "zee_weapons": 25
   }
 }
