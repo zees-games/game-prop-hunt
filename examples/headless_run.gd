@@ -909,7 +909,7 @@ func _test_the_beacon() -> void:
 func _told(interest: PhInterest, observer: GSNetIdentity, entity: GSNetIdentity) -> bool:
 	var all: Array[GSNetIdentity] = [entity]
 	var out: Array[GSNetIdentity] = []
-	interest._evaluate_into(out, observer, all, {})
+	interest.call(&"_evaluate_into", out, observer, all, {})
 	return out.has(entity)
 
 

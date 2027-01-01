@@ -174,7 +174,7 @@ func _begin_round_end(number: int, winner: int, why: String) -> void:
 
 ## The winning side and its best three, after the killcam and before the board.
 func _reveal_round() -> void:
-	if not _round_ending or winner_reveal == null or winner_reveal.is_active():
+	if not _round_ending or winner_reveal == null or winner_reveal.call(&"is_active"):
 		return
 	var rows: Array = []
 	for key: StringName in game.players:
