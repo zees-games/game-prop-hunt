@@ -336,11 +336,11 @@ func _build_combat() -> void:
 	combat.trace = trace
 	combat.resolver = GSDamageResolver.with_rules(damage_rules)
 	combat.resolver.hit_groups = GSHitGroup.defaults()
-	combat.resolver.team_of = GSSimDamageGates.side_of.bind(self)
+	combat.resolver.team_of = GSSimStatic.of(&"GSSimDamageGates", &"side_of").bind(self)
 	# The one place every hurt passes (a hunter's shot, a blast, a decoy's charge on the hunter,
 	# the fall): a round counts the living from health, so refusing here keeps a covered seat
 	# alive in the count as well.
-	combat.resolver.adjust = GSSimDamageGates.covered_from_all.bind(self)
+	combat.resolver.adjust = GSSimStatic.of(&"GSSimDamageGates", &"covered_from_all").bind(self)
 
 	add_child(combat)
 
